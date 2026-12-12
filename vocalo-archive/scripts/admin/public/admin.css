@@ -124,3 +124,7 @@ pre.log { background: var(--soft); border-radius: 8px; padding: var(--s2); font-
 
 #errors:not([hidden]), #dups:not([hidden]) { margin-bottom: var(--s4); }
 .field input[type='file'] { border: 0; padding: 0; height: auto; border-radius: 0; }
+.dig { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; white-space: nowrap; }
+.dig i { width: 12px; height: 12px; border: 1px solid var(--ink); display: inline-block; flex: none; }
+.chip.muted { color: var(--mute); border-style: dashed; }
+#no-box[hidden] { display: none; }

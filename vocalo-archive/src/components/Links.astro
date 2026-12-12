@@ -1,0 +1,51 @@
+---
+// ボカロPのリンク。アカウントと関連情報に分け、使えないアカウントは取り消し線で表示する
+import Icon from './Icon.astro';
+import { DEAD_STATES, type LinkState } from '../lib/constants';
+import { linkKind, type Producer } from '../lib/data';
+
+interface Props { links: Producer['data']['links'] }
+const { links } = Astro.props;
+const groups = [
+  { title: 'アカウント', items: links.filter((l) => linkKind(l) === 'アカウント') },
+  { title: '関連情報', items: links.filter((l) => linkKind(l) === '関連情報') },
+].filter((g) => g.items.length);
+const stIcon = (s: LinkState) => (s === '凍結' ? 'lock' : s === '非公開' ? 'eye-off' : s === '更新停止' ? 'pause' : 'ban');
+---
+{groups.length > 0 && (
+  <div class="links">
+    {groups.map((g) => (
+      <section>
+        <h3>{g.title}</h3>
+        <ul>
+          {g.items.map((l) => (
+            <li>
+              {DEAD_STATES.includes(l.state) ? (
+                <>
+                  <span class="dead">{l.label}</span>
+                  <span class="st off"><Icon name={stIcon(l.state)} size={16} />{l.state}</span>
+                </>
+              ) : (
+                <>
+                  <a href={l.url} rel="noopener">{l.label}<Icon name="external" size={16} /></a>
+                  {l.state === '更新停止' && <span class="st"><Icon name="pause" size={16} />更新停止</span>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+)}
+
+<style>
+  .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--s6) var(--s4); margin-top: var(--s6); }
+  h3 { font-size: 20px; line-height: 1.5; font-weight: 700; padding-bottom: var(--s1); border-bottom: 1px solid var(--rule); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s2); min-height: 56px; padding-block: var(--s1); border-bottom: 1px solid var(--rule); }
+  a { display: inline-flex; align-items: center; gap: var(--s1); font-size: 17px; }
+  .dead { color: #767676; text-decoration: line-through; text-decoration-thickness: 2px; font-size: 17px; }
+  .st { display: inline-flex; align-items: center; gap: var(--s1); font-size: 14px; font-weight: 700; padding: 2px var(--s1); border: 1px solid currentColor; border-radius: 8px; color: var(--ink); }
+  .st.off { color: #767676; }
+</style>

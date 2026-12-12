@@ -1,13 +1,12 @@
 ---
-import Icon from './Icon.astro';
-import type { Status } from '../lib/constants';
+import { STATUS_COLORS, type Status } from '../lib/constants';
 
-interface Props { status: Status; size?: number }
-const { status, size = 20 } = Astro.props;
-const icon = ({ 完全削除: 'ban', 非公開: 'eye-off', 再投稿あり: 'refresh' } as const)[status];
+interface Props { status: Status }
+const { status } = Astro.props;
 ---
-<span class="status"><Icon name={icon} size={size} />{status}</span>
+<span class="dig"><i style={`background:${STATUS_COLORS[status]}`} aria-hidden="true"></i>{status}</span>
 
 <style>
-  .status { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; font-size: 16px; line-height: 1.5; }
+  .dig { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; font-size: 16px; line-height: 1.5; white-space: nowrap; }
+  i { width: 12px; height: 12px; border: 1px solid var(--ink); display: inline-block; flex: none; }
 </style>

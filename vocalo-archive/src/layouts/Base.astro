@@ -8,7 +8,7 @@ const { title, description = SITE_DESCRIPTION, current } = Astro.props;
 const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
 const nav = [
   { key: 'songs', href: '/songs/', label: '楽曲' },
-  { key: 'p', href: '/p/', label: 'P' },
+  { key: 'p', href: '/p/', label: 'ボカロP' },
   { key: 'tags', href: '/tags/', label: 'タグ' },
 ] as const;
 ---
@@ -35,7 +35,7 @@ const nav = [
           {nav.map((n) => <a href={n.href} aria-current={current === n.key ? 'page' : undefined}>{n.label}</a>)}
           <form class="search" action="/search/" method="get" role="search">
             <Icon name="search" size={20} />
-            <input type="search" name="q" placeholder="曲名・Pで検索" aria-label="サイト内検索" />
+            <input type="search" name="q" placeholder="曲名・P名で検索" aria-label="サイト内検索" />
           </form>
         </nav>
       </div>

@@ -181,6 +181,7 @@ async function route() {
   const v = $('#view');
   if (view === 'songs') viewSongs(v);
   else if (view === 'song') viewSongForm(v, arg ? decodeURIComponent(arg) : null);
+  else if (view === 'newsong') viewSongForm(v, null, arg ? decodeURIComponent(arg) : null);
   else if (view === 'producers') viewProducers(v);
   else if (view === 'producer') viewProducerForm(v, arg ? decodeURIComponent(arg) : null);
   else if (view === 'todo') viewTodo(v);
@@ -191,39 +192,46 @@ async function route() {
 window.addEventListener('hashchange', route);
 
 function renderNav(view) {
-  const todo = D.songs.filter((s) => missing(s).length).length;
-  const cur = { song: 'songs', producer: 'producers' }[view] || view;
+  const cur = { song: 'songs', newsong: 'songs', producer: 'producers' }[view] || view;
   const items = [
     ['songs', '曲', D.songs.length],
-    ['producers', 'P', D.producers.length],
-    ['todo', '未入力', todo],
+    ['producers', 'ボカロP', D.producers.length],
+    ['todo', '未入力', todoCount()],
     ['publish', '公開', null],
   ];
   $('#nav').innerHTML = items.map(([k, l, n]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== null ? `<span class="count">${n}</span>` : ''}</a>`).join('');
+  document.querySelector('.logo').firstChild.textContent = D.siteName || '管理画面';
 }
+
+const STATUS_COLORS = { 未発掘: '#ffffff', 一部発掘: '#ffd43d', 映像発掘: '#9a9a9a', 音源発掘: '#5e5e5e', 発掘済み: '#1a1a1c' };
+const digLabel = (s) => `<span class="dig"><i style="background:${STATUS_COLORS[s] || '#fff'}"></i>${esc(s)}</span>`;
+const pageLabel = (s) => (s.data.page ? `<span class="chip">公開</span>` : `<span class="chip muted">ページなし</span>`);
+const cmpStr = (a, b) => (a && b ? String(a).localeCompare(String(b)) : a ? -1 : b ? 1 : 0);
+const songOrder = (a, b) => cmpStr(a.data.no, b.data.no) || cmpStr(a.data.posted, b.data.posted) || cmpStr(a.data.addedAt, b.data.addedAt) || a.id.localeCompare(b.id);
 
 // ---------- 曲の一覧 ----------
 function viewSongs(v) {
   v.innerHTML = `
     <div class="page-head">
-      <div><h1>曲</h1><p>${D.songs.length}曲を記録しています</p></div>
-      <div class="actions"><a class="btn btn-primary" href="#song">${icon('plus')}曲を追加</a></div>
+      <div><h1>曲</h1><p>${D.songs.length}曲を記録しています（うちページ公開 ${D.songs.filter((s) => s.data.page).length}曲）</p></div>
+      <div class="actions"><a class="btn btn-primary" href="#newsong">${icon('plus')}曲を追加</a></div>
     </div>
+    <p class="hint" style="color:var(--mute);font-size:14px;margin-bottom:24px">曲名だけをまとめて登録するときは、「ボカロP」の画面から追加できます。</p>
     <div class="search-row">${field('絞り込み', '<input type="search" id="q" placeholder="曲名・読み・P名・動画ID">')}</div>
-    <table class="list"><thead><tr><th>曲名</th><th>P</th><th>投稿日</th><th>削除日</th><th>状態</th></tr></thead><tbody id="rows"></tbody></table>`;
+    <table class="list"><thead><tr><th>曲名</th><th>ボカロP</th><th>投稿日</th><th>発掘状況</th><th>ページ</th></tr></thead><tbody id="rows"></tbody></table>`;
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
     const list = [...D.songs]
-      .sort((a, b) => String(b.data.addedAt).localeCompare(String(a.data.addedAt)) || a.data.title.localeCompare(b.data.title, 'ja'))
+      .sort((a, b) => cmpStr(b.data.addedAt, a.data.addedAt) || a.data.title.localeCompare(b.data.title, 'ja'))
       .filter((s) => !q || [s.id, s.data.title, s.data.reading, s.data.romaji, s.data.originalId, pNames(s.data.producers)].join(' ').toLowerCase().includes(q));
     $('#rows').innerHTML = list.length
       ? list.map((s) => `<tr>
-          <td class="t"><a href="#song/${encodeURIComponent(s.id)}">${esc(s.data.title)}</a><span class="sub mono">${esc(s.id)}</span></td>
+          <td class="t"><a href="#song/${encodeURIComponent(s.id)}">${esc(s.data.title)}</a>${s.data.page ? `<span class="sub mono">/songs/${esc(s.id)}/</span>` : ''}</td>
           <td>${esc(pNames(s.data.producers))}</td>
-          <td class="mono">${esc(fmtDate(s.data.posted))}</td>
-          <td class="mono">${esc(fmtDate(s.data.deleted))}</td>
-          <td>${esc(s.data.status)}</td></tr>`).join('')
-      : `<tr><td colspan="5" class="empty">${D.songs.length ? '該当する曲はありません' : 'まだ曲がありません。「曲を追加」から登録してください。'}</td></tr>`;
+          <td class="mono">${s.data.posted ? esc(fmtDate(s.data.posted)) : '—'}</td>
+          <td>${digLabel(s.data.status)}</td>
+          <td>${pageLabel(s)}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="empty">${D.songs.length ? '該当する曲はありません' : 'まだ曲がありません。「曲を追加」か、ボカロPの画面から登録してください。'}</td></tr>`;
   };
   $('#q').addEventListener('input', draw);
   draw();
@@ -231,10 +239,10 @@ function viewSongs(v) {
 
 // ---------- 曲のフォーム ----------
 function producerChoices(selected) {
+  const ordered = [...selected.map(pById).filter(Boolean), ...[...D.producers].sort((a, b) => a.data.reading.localeCompare(b.data.reading, 'ja')).filter((p) => !selected.includes(p.id))];
   return D.producers.length
-    ? [...D.producers].sort((a, b) => a.data.reading.localeCompare(b.data.reading, 'ja'))
-        .map((p) => `<label class="choice"><input type="checkbox" name="producer" value="${esc(p.id)}" ${selected.includes(p.id) ? 'checked' : ''}><span>${esc(p.data.name)}</span></label>`).join('')
-    : '<p class="hint">まだ P が登録されていません。右のボタンから追加してください。</p>';
+    ? ordered.map((p) => `<label class="choice"><input type="checkbox" name="producer" value="${esc(p.id)}" ${selected.includes(p.id) ? 'checked' : ''}><span>${esc(p.data.name)}</span></label>`).join('')
+    : '<p class="hint">まだボカロPが登録されていません。下のボタンから追加してください。</p>';
 }
 
 function tagChoices(selected) {
@@ -254,7 +262,7 @@ function relatedRow(r = {}, selfId) {
       </label>
       <button type="button" class="icon-btn" data-remove-row aria-label="この関連する曲を外す">${icon('trash')}</button>
     </div>
-    <label class="field"><span class="label">このアーカイブに登録済みの曲から選ぶ</span>
+    <label class="field"><span class="label">このWikiに登録済みの曲から選ぶ</span>
       <select name="r-song"><option value="">選ばない（外部の曲・未登録の曲）</option>${songOpts.map((s) => `<option value="${esc(s.id)}" ${r.song === s.id ? 'selected' : ''}>${esc(s.data.title)}（${esc(pNames(s.data.producers))}）</option>`).join('')}</select>
     </label>
     <div class="grid2">
@@ -265,37 +273,64 @@ function relatedRow(r = {}, selfId) {
   </div>`;
 }
 
-function viewSongForm(v, id) {
+const pairRow = (kind, a = {}, labels) => `<div class="row-card" data-${kind}><div class="row-top"><div class="grid2" style="flex:1">
+  ${field(labels[0], text(`${kind}-label`, a.label, `placeholder="${esc(labels[2] || '')}"`))}
+  ${field(labels[1], `<input type="url" name="${kind}-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="この行を外す">${icon('trash')}</button></div></div>`;
+const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
+const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
+
+/** そのボカロPで使われている番号と、次の番号の候補 */
+function usedNumbers(pid, selfId) {
+  const used = D.songs.filter((s) => s.id !== selfId && s.data.page && s.data.producers?.[0] === pid && s.data.no).map((s) => s.data.no).sort();
+  const max = used.length ? Math.max(...used.map(Number)) : 0;
+  return { used, next: String(max + 1).padStart(3, '0') };
+}
+
+function viewSongForm(v, id, presetP) {
   const song = id ? sById(id) : null;
   if (id && !song) { v.innerHTML = `<p>曲「${esc(id)}」が見つかりません。</p><p><a href="#songs">曲の一覧へ</a></p>`; return; }
-  const d = song?.data ?? { producers: [], vocals: [], tags: [], related: [], status: '', reason: '不明', addedAt: D.today };
+  const d = song?.data ?? { producers: presetP ? [presetP] : [], vocals: [], tags: [], related: [], sources: [], videos: [], status: '未発掘', reason: '不明', addedAt: D.today, page: false };
   const body = song ? song.body : '';
   const vocalOpts = [...new Set([...VOCAL_PRESETS, ...D.songs.flatMap((s) => s.data.vocals || [])])];
+  const backTo = d.producers?.[0] && pById(d.producers[0]) ? `#producer/${encodeURIComponent(d.producers[0])}` : '#songs';
+  const backLabel = d.producers?.[0] && pById(d.producers[0]) ? `${esc(pById(d.producers[0]).data.name)} のページ` : '曲の一覧';
 
   v.innerHTML = `
     <div class="page-head">
-      <div><a href="#songs" class="linkish">${icon('back')}曲の一覧</a><h1>${song ? esc(d.title) : '曲を追加'}</h1></div>
+      <div><a href="${backTo}" class="linkish">${icon('back')}${backLabel}</a><h1>${song ? esc(d.title) : '曲を追加'}</h1>
+      ${song && !d.page ? '<p>ボカロPの画面で曲名だけ登録した曲です。分かっている情報を足して、準備ができたら「ページを公開する」にチェックを入れてください。</p>' : ''}</div>
     </div>
     <div id="errors" hidden></div>
     <div class="notice warn" id="dups" hidden></div>
     <form class="form" id="f" novalidate>
-      <fieldset class="fs"><legend>曲名</legend>
-        <div class="grid2">
-          ${field('曲名', text('title', d.title), { req: true })}
-          ${field('読み（ひらがな）', text('reading', d.reading), { req: true, hint: '英語の曲名も、読み方をひらがなで書きます。' })}
+      <fieldset class="fs"><legend>曲名とボカロP</legend>
+        ${field('曲名', text('title', d.title), { req: true })}
+        <div class="field"><span class="label">ボカロP<span class="req">必須</span></span>
+          <div class="choices" id="pchoices">${producerChoices(d.producers || [])}</div>
+          <span class="hint">複数選んだときは、最初に選んだボカロPの番号でページのURLを作ります。</span>
+          <div><button type="button" class="linkish" id="add-p">${icon('plus')}新しいボカロPを追加</button></div>
         </div>
-        <div class="grid2">
-          ${field('ローマ字表記', text('romaji', d.romaji), { hint: '日本語の曲名のときだけ。任意です。' })}
-          ${field('ID（URLになる部分）', text('id', song?.id ?? '', 'class="mono-in" autocomplete="off" spellcheck="false"'), { req: true, hint: `読みから自動で作ります。半角英小文字・数字・ハイフン。<span id="id-url" class="mono"></span>` })}
+        <div class="field"><span class="label">発掘状況<span class="req">必須</span></span>
+          <div class="choices" role="radiogroup">${D.statuses.map((s) => `<label class="choice"><input type="radio" name="status" value="${esc(s)}" ${d.status === s ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</div>
+          <span class="hint">一部発掘：ランキング動画などに一部だけ残っている ／ 音源発掘：音源のみ ／ 映像発掘：映像のみ ／ 発掘済み：音源と映像の両方</span>
         </div>
       </fieldset>
 
-      <fieldset class="fs"><legend>作者と音源</legend>
-        <div class="field"><span class="label">P<span class="req">必須</span></span>
-          <div class="choices" id="pchoices">${producerChoices(d.producers || [])}</div>
-          <div><button type="button" class="linkish" id="add-p">${icon('plus')}新しい P を追加</button></div>
+      <fieldset class="fs"><legend>ページ</legend>
+        <label class="choice" style="align-self:start"><input type="checkbox" name="page" ${d.page ? 'checked' : ''}><span>ページを公開する</span></label>
+        <div id="no-box" ${d.page ? '' : 'hidden'}>
+          ${field('番号（そのボカロPの中での投稿順）', text('no', d.no ? String(Number(d.no)) : '', 'class="mono-in" inputmode="numeric" style="max-width:160px"'), { req: true, hint: '<span id="no-hint"></span>' })}
         </div>
-        <div class="field"><span class="label">使用音源<span class="req">必須</span></span>
+        <span class="hint" id="page-note">${d.page ? '' : 'チェックを入れるまで、この曲は一覧に曲名だけが表示されます。'}</span>
+      </fieldset>
+
+      <fieldset class="fs"><legend>読みと音源</legend>
+        <div class="grid2">
+          ${field('読み（ひらがな）', text('reading', d.reading), { hint: '英語の曲名も、読み方をひらがなで書きます。' })}
+          ${field('ローマ字表記', text('romaji', d.romaji), { hint: '日本語の曲名のときだけ。' })}
+        </div>
+        <div class="field"><span class="label">使用音源</span>
           ${multi('vocals', d.vocals || [], 'vocal-list', '入力して Enter（候補から選べます）')}
           <datalist id="vocal-list">${vocalOpts.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
         </div>
@@ -304,21 +339,26 @@ function viewSongForm(v, id) {
       <fieldset class="fs"><legend>投稿と削除</legend>
         ${field('元のURL', `<input type="url" name="originalUrl" value="${esc(d.originalUrl ?? '')}" placeholder="https://www.nicovideo.jp/watch/sm00000000">`, { hint: '貼り付けると、投稿先と動画IDを自動で入れます。' })}
         <div class="grid2">
-          ${field('投稿先', `${text('host', d.host, 'list="host-list"')}<datalist id="host-list">${HOST_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`, { req: true })}
-          ${field('元の動画ID', text('originalId', d.originalId, 'class="mono-in"'), { hint: '例: sm00000000。ニコニコのIDだけ入れても、URLを自動で作ります。' })}
+          ${field('投稿先', `${text('host', d.host, 'list="host-list"')}<datalist id="host-list">${HOST_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}
+          ${field('元の動画ID', text('originalId', d.originalId, 'class="mono-in"'), { hint: 'ニコニコのID（sm00000000）だけ入れても、URLを自動で作ります。' })}
         </div>
         <div class="grid2">
-          ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { req: true, hint: '日まで分からなければ 2011-04 や 2011 でも可。' })}
-          ${field('削除日', text('deleted', d.deleted, 'class="mono-in" placeholder="2016-09-30"'), { hint: '分からなければ空欄。' })}
-        </div>
-        <div class="field"><span class="label">状態<span class="req">必須</span></span>
-          <div class="choices" role="radiogroup">${D.statuses.map((s) => `<label class="choice"><input type="radio" name="status" value="${esc(s)}" ${d.status === s ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</div>
+          ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { hint: '分からなければ空欄。2011-04 や 2011 でも可。' })}
+          ${field('削除日', text('deleted', d.deleted, 'class="mono-in" placeholder="2016-09-30"'), { hint: '分かる場合だけ。' })}
         </div>
         ${field('削除理由', text('reason', d.reason), { hint: '本人や公式が発表した内容だけを書きます。分からなければ「不明」。' })}
         <div class="grid2">
           ${field('削除理由の出典', text('reasonSource', d.reasonSource, 'placeholder="本人の告知（2016.09.30）"'))}
           ${field('出典のURL', `<input type="url" name="reasonSourceUrl" value="${esc(d.reasonSourceUrl ?? '')}" placeholder="https://">`)}
         </div>
+      </fieldset>
+
+      <fieldset class="fs"><legend>発掘元と映像</legend>
+        <p class="hint" style="color:var(--mute);font-size:14px">どちらも任意です。発掘元は、どこから見つかったかの記録です。</p>
+        <div class="rows" id="sources">${(d.sources || []).map(sourceRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-src">${icon('plus', 16)}発掘元を追加</button></div>
+        <div class="rows" id="videos">${(d.videos || []).map(videoRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-vid">${icon('plus', 16)}映像のリンクを追加</button></div>
       </fieldset>
 
       <fieldset class="fs"><legend>タグ</legend>
@@ -350,7 +390,10 @@ function viewSongForm(v, id) {
       <fieldset class="fs"><legend>解説と歌詞</legend>
         ${field('解説', `<textarea name="body" class="tall">${esc(body)}</textarea>`, { hint: '空行で段落が分かれます。リンクは [文字](https://...) の形で書けます。' })}
         ${field('歌詞', `<textarea name="lyrics" class="tall">${esc(d.lyrics ?? '')}</textarea>`)}
-        ${field('記録した日', text('addedAt', d.addedAt, 'class="mono-in"'), { hint: 'トップの「最近追加された曲」の並び順に使います。' })}
+        <div class="grid2">
+          ${field('記録した日', text('addedAt', d.addedAt, 'class="mono-in"'))}
+          ${field('ページを公開した日', text('publishedAt', d.publishedAt, 'class="mono-in"'), { hint: 'ページを公開すると自動で入ります。トップの「最近ページが公開された曲」の並び順に使います。' })}
+        </div>
       </fieldset>
 
       <div class="sticky-actions">
@@ -363,17 +406,27 @@ function viewSongForm(v, id) {
     </form>`;
 
   const f = $('#f');
-  const idInput = f.elements.id;
-  let idTouched = Boolean(song);
-  const takenIds = D.songs.map((s) => s.id);
-  const updateIdUrl = () => { $('#id-url').textContent = idInput.value ? ` → /songs/${idInput.value}/` : ''; };
-  updateIdUrl();
+  const firstP = () => $$('[name="producer"]:checked', f).map((i) => i.value)[0];
+  function updateNo() {
+    const on = f.elements.page.checked;
+    $('#no-box').hidden = !on;
+    $('#page-note').textContent = on ? '' : 'チェックを入れるまで、この曲は一覧に曲名だけが表示されます。';
+    if (!on) return;
+    const pid = firstP();
+    if (!pid) { $('#no-hint').textContent = '先にボカロPを選んでください。'; return; }
+    const { used, next } = usedNumbers(pid, song?.id);
+    const raw = f.elements.no.value.trim();
+    const no = /^\d{1,3}$/.test(raw) ? raw.padStart(3, '0') : '';
+    const clash = no && used.includes(no);
+    $('#no-hint').innerHTML = `${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　次の候補：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
+    $('#use-next').addEventListener('click', () => { f.elements.no.value = String(Number(next)); markDirty(); updateNo(); });
+  }
+  updateNo();
 
   f.addEventListener('input', (e) => {
     markDirty();
     const n = e.target.name;
-    if (n === 'reading' && !idTouched) { idInput.value = uniqueId(toRomaji(f.elements.reading.value), takenIds, song?.id); updateIdUrl(); }
-    if (n === 'id') { idTouched = true; idInput.value = idInput.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); updateIdUrl(); }
+    if (n === 'no') { f.elements.no.value = f.elements.no.value.replace(/[^0-9]/g, '').slice(0, 3); updateNo(); }
     if (n === 'originalUrl') {
       const r = detectUrl(f.elements.originalUrl.value);
       if (r?.host && (!f.elements.host.value || f.elements.host.dataset.auto)) { f.elements.host.value = r.host; f.elements.host.dataset.auto = '1'; }
@@ -393,9 +446,17 @@ function viewSongForm(v, id) {
       const s = sById(e.target.value);
       if (s) { $('[name="r-title"]', row).value = s.data.title; $('[name="r-author"]', row).value = pNames(s.data.producers); }
     }
-    if (['title', 'originalId', 'originalUrl', 'producer'].includes(n)) checkDups();
+    if (['title', 'originalId', 'originalUrl'].includes(n)) checkDups();
   });
-  f.addEventListener('change', (e) => { if (['producer', 'r-song', 'status', 'tag'].includes(e.target.name)) { markDirty(); if (e.target.name === 'producer') checkDups(); } });
+  f.addEventListener('change', (e) => {
+    const n = e.target.name;
+    if (['producer', 'r-song', 'status', 'tag', 'page'].includes(n)) markDirty();
+    if (n === 'producer') { checkDups(); updateNo(); }
+    if (n === 'page') {
+      if (f.elements.page.checked && !f.elements.no.value && firstP()) f.elements.no.value = String(Number(usedNumbers(firstP(), song?.id).next));
+      updateNo();
+    }
+  });
 
   function checkDups() {
     const title = f.elements.title.value.trim().toLowerCase();
@@ -415,13 +476,17 @@ function viewSongForm(v, id) {
   }
   checkDups();
 
-  $('#add-rel').addEventListener('click', () => { $('#related').insertAdjacentHTML('beforeend', relatedRow({}, song?.id)); markDirty(); $('#related [data-related]:last-child select').focus(); });
-  $('#related').addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('[data-related]').remove(); markDirty(); } });
+  const addRow = (box, html) => { $(box).insertAdjacentHTML('beforeend', html); markDirty(); $(`${box} > :last-child input, ${box} > :last-child select`)?.focus(); };
+  $('#add-rel').addEventListener('click', () => addRow('#related', relatedRow({}, song?.id)));
+  $('#add-src').addEventListener('click', () => addRow('#sources', sourceRow()));
+  $('#add-vid').addEventListener('click', () => addRow('#videos', videoRow()));
+  f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('.row-card').remove(); markDirty(); } });
 
   $('#add-p').addEventListener('click', () => quickAddProducer((newId) => {
     const sel = [...$$('[name="producer"]:checked', f).map((i) => i.value), newId];
     $('#pchoices').innerHTML = producerChoices(sel);
     markDirty();
+    updateNo();
   }));
 
   $('#preview').addEventListener('click', () => {
@@ -438,7 +503,7 @@ function viewSongForm(v, id) {
       dirty = false;
       await load();
       toast('削除しました');
-      location.hash = '#songs';
+      location.hash = backTo;
     } catch (err) { showErrors($('#errors'), err.errors, '削除できませんでした'); }
   });
 
@@ -447,25 +512,26 @@ function viewSongForm(v, id) {
     const btn = $('button[type="submit"]', f);
     btn.disabled = true;
     const data = collectSong(f);
-    const newId = f.elements.id.value.trim();
+    // アップロードするファイルの名前は、保存後の ID が決まっていないので、仮の名前（ボカロPのID-番号 か 元の ID）を使う
+    const fileId = data.page && firstP() && /^\d{1,3}$/.test(String(data.no)) ? `${firstP()}-${String(data.no).padStart(3, '0')}` : (song?.id || `${firstP() || 'song'}-new`);
     try {
       const img = f.elements['image-file'].files[0];
       if (img) {
         const ext = '.' + img.name.split('.').pop().toLowerCase();
-        const r = await api('POST', `/api/upload/image?id=${encodeURIComponent(newId)}&ext=${encodeURIComponent(ext)}`, undefined, img);
+        const r = await api('POST', `/api/upload/image?id=${encodeURIComponent(fileId)}&ext=${encodeURIComponent(ext)}`, undefined, img);
         data.image = r.path;
       }
       const au = f.elements['audio-file']?.files?.[0];
       if (au) {
         toast('音源をアップロードしています…');
         const ext = '.' + au.name.split('.').pop().toLowerCase();
-        const r = await api('POST', `/api/upload/audio?id=${encodeURIComponent(newId)}&ext=${encodeURIComponent(ext)}`, undefined, au);
+        const r = await api('POST', `/api/upload/audio?id=${encodeURIComponent(fileId)}&ext=${encodeURIComponent(ext)}`, undefined, au);
         data.audio = r.key;
       }
-      const res = await api('POST', '/api/song', { id: newId, prevId: song?.id ?? null, data, body: f.elements.body.value });
+      const res = await api('POST', '/api/song', { prevId: song?.id ?? null, data, body: f.elements.body.value });
       dirty = false;
       await load();
-      toast('保存しました');
+      toast(data.page && !song?.data.page ? 'ページを公開する設定で保存しました（サイトへの反映は「公開」から）' : '保存しました');
       skipGuard = true;
       if (location.hash === `#song/${encodeURIComponent(res.id)}`) route(); else location.hash = `#song/${encodeURIComponent(res.id)}`;
     } catch (err) {
@@ -477,14 +543,17 @@ function viewSongForm(v, id) {
 function collectSong(f) {
   const val = (n) => f.elements[n]?.value ?? '';
   const tags = [...$$('[name="tag"]:checked', f).map((i) => i.value), ...multiValues(f, 'newtags')];
+  const pairs = (kind) => $$(`[data-${kind}]`, f).map((row) => ({ label: $(`[name="${kind}-label"]`, row).value, url: $(`[name="${kind}-url"]`, row).value }));
   return {
-    title: val('title'), reading: val('reading'), romaji: val('romaji'),
+    title: val('title'), page: f.elements.page.checked, no: val('no'),
+    reading: val('reading'), romaji: val('romaji'),
     producers: $$('[name="producer"]:checked', f).map((i) => i.value),
     vocals: multiValues(f, 'vocals'),
     originalUrl: val('originalUrl'), host: val('host'), originalId: val('originalId'),
     posted: val('posted'), deleted: val('deleted'),
     status: $('[name="status"]:checked', f)?.value ?? '',
     reason: val('reason'), reasonSource: val('reasonSource'), reasonSourceUrl: val('reasonSourceUrl'),
+    sources: pairs('src'), videos: pairs('vid'),
     tags: [...new Set(tags)],
     related: $$('[data-related]', f).map((row) => ({
       type: $('[name="r-type"]', row).value, song: $('[name="r-song"]', row).value,
@@ -492,21 +561,22 @@ function collectSong(f) {
     })),
     audio: f.elements['audio-remove']?.checked ? '' : val('audio'),
     image: f.elements['image-remove']?.checked ? '' : val('image'),
-    lyrics: val('lyrics'), addedAt: val('addedAt'), body: val('body'),
+    lyrics: val('lyrics'), addedAt: val('addedAt'), publishedAt: val('publishedAt'), body: val('body'),
   };
 }
 
 // ---------- プレビュー ----------
 function mdToHtml(md) {
   return md.trim().split(/\n{2,}/).filter(Boolean).map((p) => {
-    const h = esc(p).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/\n/g, '<br>');
+    const h = esc(p).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
     return `<p>${h}</p>`;
   }).join('');
 }
 function previewHtml(d) {
-  const ps = pNames(d.producers) || '（P 未選択）';
+  const ps = pNames(d.producers) || '（ボカロP 未選択）';
   const rel = (d.related || []).filter((r) => r.title).map((r) => `<div><dt>${esc(r.type)}</dt><dd>${r.song || r.url ? `<a href="#">${esc(r.title)}</a>` : esc(r.title)}${r.author ? `（${esc(r.author)}）` : ''}</dd></div>`).join('');
-  const st = esc(d.status || '（状態 未選択）');
+  const src = (d.sources || []).filter((s) => s.label);
+  const vids = (d.videos || []).filter((v) => v.url);
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Noto+Sans+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/site.css"><style>
@@ -517,31 +587,46 @@ function previewHtml(d) {
   .box{border:1px solid var(--rule);border-radius:8px;padding:24px;color:var(--mute)}.desc{margin-top:48px}
   details{margin-top:48px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
   summary{cursor:pointer;min-height:56px;display:flex;align-items:center;font-size:20px;font-weight:700}.lyr{margin:0 0 32px;white-space:pre-line;line-height:2}
-  .status{font-weight:700}</style></head><body>
-  <section class="wrap hero"><div class="by"><span><a href="#">${esc(ps)}</a></span><span>${esc((d.vocals || []).join('、'))}</span></div>
-  <h1 class="title-xl">${esc(d.title || '（曲名）')}</h1><div class="yomi">${esc(d.reading)}${d.romaji ? ` / ${esc(d.romaji)}` : ''}</div></section>
-  <section class="wrap cols section-sm"><div class="span-4">
+  .dig{display:inline-flex;align-items:center;gap:8px;font-weight:700}.dig i{width:12px;height:12px;border:1px solid var(--ink);display:inline-block}
+  ul.plain{list-style:none;margin:0;padding:0}</style></head><body>
+  <section class="wrap hero"><div class="by"><span><a href="#">${esc(ps)}</a></span>${(d.vocals || []).length ? `<span>${esc(d.vocals.join('、'))}</span>` : ''}${d.page && d.no ? `<span class="mono">No.${esc(String(d.no).padStart(3, '0'))}</span>` : ''}</div>
+  <h1 class="title-xl">${esc(d.title || '（曲名）')}</h1>${d.reading || d.romaji ? `<div class="yomi">${esc(d.reading)}${d.romaji ? `${d.reading ? ' / ' : ''}${esc(d.romaji)}` : ''}</div>` : ''}</section>
+  <div class="wrap"><section class="cols section-sm"><div class="span-4">
   ${d.image ? `<img class="thumb" src="${esc(d.image)}" alt="">` : ''}
   <div class="dates"><div><div class="label">投稿日</div><div class="big-num">${esc(fmtDate(d.posted))}</div></div>
-  <div><div class="label">削除日</div><div class="big-num"><mark>${esc(fmtDate(d.deleted))}</mark></div><span class="status">${st}</span></div></div>
-  <dl><div><dt>投稿先</dt><dd>${esc(d.host)}${d.originalId ? ` <span class="mono">${esc(d.originalId)}</span>` : ''}</dd></div>
+  ${d.deleted ? `<div><div class="label">削除日</div><div class="big-num">${esc(fmtDate(d.deleted))}</div></div>` : ''}
+  <div><div class="label">発掘状況</div>${d.status ? digLabel(d.status) : '（未選択）'}</div></div>
+  <dl><div><dt>投稿先</dt><dd>${esc(d.host || '不明')}${d.originalId ? ` <span class="mono">${esc(d.originalId)}</span>` : ''}</dd></div>
   <div><dt>削除理由</dt><dd>${esc(d.reason || '不明')}${d.reasonSource ? `<span class="src">出典：${esc(d.reasonSource)}</span>` : ''}</dd></div>
+  ${src.length ? `<div><dt>発掘元</dt><dd><ul class="plain">${src.map((s) => `<li>${s.url ? `<a href="#">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul></dd></div>` : ''}
   ${d.tags.length ? `<div><dt>タグ</dt><dd>${d.tags.map(esc).join('、')}</dd></div>` : ''}${rel}
-  <div><dt>記録した日</dt><dd class="mono">${esc(fmtDate(d.addedAt))}</dd></div></dl></div>
+  </dl></div>
   <div class="span-8"><div class="box">${d.audio ? `音源：${esc(d.audio)}（サイトではプレイヤーが表示されます）` : '音源は登録されていません'}</div>
+  ${vids.length ? `<ul class="plain" style="margin-top:16px">${vids.map((v) => `<li><a href="#">${esc(v.label || '映像を見る')}</a></li>`).join('')}</ul>` : ''}
   <div class="prose desc">${mdToHtml(d.body || '')}</div>
   ${d.lyrics?.trim() ? `<details open><summary>歌詞</summary><p class="lyr">${esc(d.lyrics.trim())}</p></details>` : ''}
-  </div></section></body></html>`;
+  </div></section></div></body></html>`;
 }
 
-// ---------- P の追加（曲のフォームから） ----------
+// ---------- ボカロP の追加（曲のフォームから） ----------
+const PROFILE_TEMPLATE = `〇〇年から〇〇年まで〇〇を中心に活動していたボカロP。
+
+**活動歴**
+
+- 〇〇年〇〇月：「〇〇」でデビュー
+- 〇〇年〇〇月：「〇〇」を最後に楽曲の更新が停止
+
+**アカウント状況**
+
+**楽曲状況**`;
+
 function quickAddProducer(onAdded) {
-  openDialog('新しい P を追加', `
+  openDialog('新しいボカロPを追加', `
     <div id="qp-errors" hidden></div>
     <form id="qp" class="form" style="gap:24px" novalidate>
       <div class="grid2">${field('名前', text('name', ''), { req: true })}${field('読み（ひらがな）', text('reading', ''), { req: true })}</div>
       ${field('ID（URLになる部分）', text('id', '', 'class="mono-in" autocomplete="off"'), { req: true, hint: '読みから自動で作ります。' })}
-      <p class="hint" style="color:var(--mute);font-size:14px">プロフィールやリンクは、あとで「P」の画面から追加できます。</p>
+      <p class="hint" style="color:var(--mute);font-size:14px">プロフィールやリンクは、あとで「ボカロP」の画面から追加できます。</p>
       <div class="actions"><button type="submit" class="btn btn-primary">${icon('plus')}追加</button><button type="button" class="btn" data-close>キャンセル</button></div>
     </form>`);
   const f = $('#qp');
@@ -555,116 +640,198 @@ function quickAddProducer(onAdded) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: null, data: { name: f.elements.name.value, reading: f.elements.reading.value, aliases: [], links: [] }, body: 'ここにプロフィールや活動歴を書く。' });
+      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: null, data: { name: f.elements.name.value, reading: f.elements.reading.value, aliases: [], links: [], activity: '不明' }, body: PROFILE_TEMPLATE });
       const keepDirty = dirty;
       await load();
       dirty = keepDirty;
       dlg.close();
-      toast('P を追加しました');
+      toast('ボカロPを追加しました');
       onAdded(res.id);
     } catch (err) { showErrors($('#qp-errors'), err.errors, '追加できませんでした'); }
   });
 }
 
-// ---------- P の一覧 ----------
+// ---------- ボカロP の一覧 ----------
 function viewProducers(v) {
   const count = (id) => D.songs.filter((s) => s.data.producers?.includes(id)).length;
   const list = [...D.producers].sort((a, b) => a.data.reading.localeCompare(b.data.reading, 'ja'));
   v.innerHTML = `
     <div class="page-head">
-      <div><h1>P</h1><p>${D.producers.length}人を記録しています（読みの五十音順）</p></div>
-      <div class="actions"><a class="btn btn-primary" href="#producer">${icon('plus')}P を追加</a></div>
+      <div><h1>ボカロP</h1><p>${D.producers.length}人を記録しています（読みの五十音順）</p></div>
+      <div class="actions"><a class="btn btn-primary" href="#producer">${icon('plus')}ボカロPを追加</a></div>
     </div>
-    <table class="list"><thead><tr><th>名前</th><th>読み</th><th>曲数</th></tr></thead><tbody>
-    ${list.length ? list.map((p) => `<tr><td class="t"><a href="#producer/${encodeURIComponent(p.id)}">${esc(p.data.name)}</a><span class="sub mono">${esc(p.id)}</span></td><td>${esc(p.data.reading)}</td><td class="mono">${count(p.id)}</td></tr>`).join('')
-      : '<tr><td colspan="3" class="empty">まだ P がいません。「P を追加」から登録してください。</td></tr>'}
+    <table class="list"><thead><tr><th>名前</th><th>活動状況</th><th>曲数</th></tr></thead><tbody>
+    ${list.length ? list.map((p) => `<tr><td class="t"><a href="#producer/${encodeURIComponent(p.id)}">${esc(p.data.name)}</a><span class="sub">${esc(p.data.reading)}　<span class="mono">${esc(p.id)}</span></span></td><td>${esc(p.data.activity || '不明')}</td><td class="mono">${count(p.id)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty">まだボカロPがいません。「ボカロPを追加」から登録してください。</td></tr>'}
     </tbody></table>`;
 }
 
-// ---------- P のフォーム ----------
-const linkRow = (l = {}) => `<div class="row-card" data-link><div class="row-top"><div class="grid2" style="flex:1">
-  ${field('ラベル', text('l-label', l.label, 'placeholder="X、YouTube、ニコニコ など"'))}
-  ${field('URL', `<input type="url" name="l-url" value="${esc(l.url ?? '')}" placeholder="https://">`)}
+// ---------- ボカロP のフォーム ----------
+function guessLink(url) {
+  let u;
+  try { u = new URL(url.trim()); } catch { return null; }
+  const h = u.hostname.replace(/^(www|sp|m)\./, '');
+  const info = (D.infoDomains || []).some((d) => h === d || h.endsWith(`.${d}`));
+  const names = [
+    [/nicovideo\.jp$/, 'ニコニコ動画'], [/^dic\.nicovideo\.jp$/, 'ニコニコ大百科'], [/youtube\.com$|youtu\.be$/, 'YouTube'], [/^(x|twitter)\.com$/, 'X（旧Twitter）'],
+    [/piapro\.jp$/, 'piapro'], [/soundcloud\.com$/, 'SoundCloud'], [/bilibili\.com$/, 'bilibili'], [/^w\.atwiki\.jp$/, u.pathname.startsWith('/hmiku') ? '初音ミクwiki' : 'atwiki'],
+    [/vocadb\.net$/, 'VocaDB'], [/utaitedb\.net$/, 'UtaiteDB'], [/^dic\.pixiv\.net$/, 'ピクシブ百科事典'], [/wikipedia\.org$/, 'Wikipedia'], [/fandom\.com$/, 'Fandom'],
+    [/bandcamp\.com$/, 'Bandcamp'], [/booth\.pm$/, 'BOOTH'], [/instagram\.com$/, 'Instagram'], [/tiktok\.com$/, 'TikTok'], [/lit\.link$/, 'lit.link'],
+  ];
+  const hit = names.filter(([re]) => re.test(h)).pop();
+  return { kind: info ? '関連情報' : 'アカウント', label: hit ? hit[1] : h };
+}
+
+const linkRow = (l = {}) => `<div class="row-card" data-link><div class="row-top"><div style="flex:1;display:grid;gap:16px">
+  ${field('URL', `<input type="url" name="l-url" value="${esc(l.url ?? '')}" placeholder="https://">`, { hint: '貼り付けると、ラベルと種類を自動で入れます。' })}
+  <div class="grid2">
+    ${field('ラベル', text('l-label', l.label, 'placeholder="ニコニコ動画、VocaDB など"'))}
+    ${field('種類', `<select name="l-kind"><option value="">自動で判定</option>${D.linkKinds.map((k) => `<option value="${esc(k)}" ${l.kind === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>`)}
+  </div>
+  ${field('状態', `<select name="l-state">${D.linkStates.map((s) => `<option value="${esc(s)}" ${(l.state || '利用可能') === s ? 'selected' : ''}>${esc(s)}${D.deadStates.includes(s) ? '（リンクを押せない表示にする）' : ''}</option>`).join('')}</select>`)}
   </div><button type="button" class="icon-btn" data-remove-row aria-label="このリンクを外す">${icon('trash')}</button></div></div>`;
 
 function viewProducerForm(v, id) {
   const p = id ? pById(id) : null;
-  if (id && !p) { v.innerHTML = `<p>P「${esc(id)}」が見つかりません。</p><p><a href="#producers">P の一覧へ</a></p>`; return; }
-  const d = p?.data ?? { aliases: [], links: [] };
-  const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)) : [];
+  if (id && !p) { v.innerHTML = `<p>ボカロP「${esc(id)}」が見つかりません。</p><p><a href="#producers">ボカロPの一覧へ</a></p>`; return; }
+  const d = p?.data ?? { aliases: [], links: [], activity: '不明' };
+  const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)).sort(songOrder) : [];
   v.innerHTML = `
-    <div class="page-head"><div><a href="#producers" class="linkish">${icon('back')}P の一覧</a><h1>${p ? esc(d.name) : 'P を追加'}</h1></div></div>
+    <div class="page-head"><div><a href="#producers" class="linkish">${icon('back')}ボカロPの一覧</a><h1>${p ? esc(d.name) : 'ボカロPを追加'}</h1></div></div>
     <div id="errors" hidden></div>
     <form class="form" id="f" novalidate>
       <fieldset class="fs"><legend>名前</legend>
-        <div class="grid2">${field('名前', text('name', d.name), { req: true })}${field('読み（ひらがな）', text('reading', d.reading), { req: true, hint: 'P の一覧の並び順に使います。' })}</div>
-        ${field('ID（URLになる部分）', text('id', p?.id ?? '', 'class="mono-in" autocomplete="off" spellcheck="false"'), { req: true, hint: p && songs.length ? `変更すると、この P の曲 ${songs.length}曲の指定も自動で書き換えます。` : '読みから自動で作ります。' })}
+        <div class="grid2">${field('名前', text('name', d.name), { req: true })}${field('読み（ひらがな）', text('reading', d.reading), { req: true, hint: 'ボカロP一覧の並び順に使います。' })}</div>
+        ${field('ID（URLになる部分）', text('id', p?.id ?? '', 'class="mono-in" autocomplete="off" spellcheck="false"'), { req: true, hint: p && songs.length ? `変更すると、曲側の指定と、ページを公開した曲のURL（${esc(p.id)}-001 など）も書き換えます。` : '読みから自動で作ります。' })}
         <div class="field"><span class="label">別名</span>${multi('aliases', d.aliases || [], '', '入力して Enter')}</div>
+      </fieldset>
+      <fieldset class="fs"><legend>活動</legend>
+        <div class="grid2">
+          ${field('活動開始', text('activeFrom', d.activeFrom, 'class="mono-in" placeholder="2009 または 2009-04"'))}
+          ${field('活動終了', text('activeTo', d.activeTo, 'class="mono-in" placeholder="2014 または 不明"'), { hint: '活動中なら空欄。分からなければ「不明」。両方空欄なら、曲の投稿日から自動で計算します。' })}
+        </div>
+        <div class="field"><span class="label">活動状況</span>
+          <div class="choices" role="radiogroup">${D.activities.map((a) => `<label class="choice"><input type="radio" name="activity" value="${esc(a)}" ${(d.activity || '不明') === a ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div>
+          <span class="hint">「引退」「活動休止」は本人が告知した場合だけ。告知がなく更新が止まっているときは「更新停止（告知なし）」。</span>
+        </div>
+      </fieldset>
+      <fieldset class="fs"><legend>プロフィール</legend>
+        ${field('プロフィール', `<textarea name="body" class="tall">${esc(p ? p.body : PROFILE_TEMPLATE)}</textarea>`, { hint: '「〇〇」の部分を書き換えてください。空行で段落が分かれ、**見出し** や「- 」の箇条書きが使えます。' })}
       </fieldset>
       <fieldset class="fs"><legend>リンク</legend>
         <div class="rows" id="links">${(d.links || []).map(linkRow).join('')}</div>
         <div><button type="button" class="btn btn-sm" id="add-link">${icon('plus', 16)}リンクを追加</button></div>
       </fieldset>
-      <fieldset class="fs"><legend>プロフィール</legend>
-        ${field('プロフィール', `<textarea name="body" class="tall">${esc(p?.body ?? '')}</textarea>`, { hint: '空行で段落が分かれます。' })}
-      </fieldset>
-      ${p ? `<fieldset class="fs"><legend>この P の曲（${songs.length}曲）</legend>${songs.length ? `<ul>${songs.map((s) => `<li><a href="#song/${encodeURIComponent(s.id)}">${esc(s.data.title)}</a></li>`).join('')}</ul>` : '<p class="empty">まだ曲がありません。</p>'}</fieldset>` : ''}
       <div class="sticky-actions">
         <div class="left"><button type="submit" class="btn btn-primary">${icon('save')}保存</button></div>
         <div class="right">${p ? `<button type="button" class="btn btn-danger" id="del" ${songs.length ? 'disabled aria-describedby="del-note"' : ''}>${icon('trash')}削除</button>` : ''}</div>
       </div>
-      ${p && songs.length ? '<p class="hint" id="del-note" style="color:var(--mute);font-size:14px;margin-top:-32px">曲が登録されている P は削除できません。先に曲を削除するか、別の P に付け替えてください。</p>' : ''}
-    </form>`;
+      ${p && songs.length ? '<p class="hint" id="del-note" style="color:var(--mute);font-size:14px;margin-top:-32px">曲が登録されているボカロPは削除できません。先に曲を削除するか、別のボカロPに付け替えてください。</p>' : ''}
+    </form>
+    ${p ? `
+    <section class="fs" style="margin-top:64px">
+      <h2 class="title-l" style="border-bottom:1px solid var(--rule);padding-bottom:8px">このボカロPの曲（${songs.length}曲）</h2>
+      <div id="stub-errors" hidden></div>
+      ${songs.length ? `<table class="list"><thead><tr><th>No.</th><th>曲名</th><th>発掘状況</th><th>ページ</th><th></th></tr></thead><tbody>
+        ${songs.map((s) => `<tr><td class="mono">${s.data.page && s.data.no ? esc(s.data.no) : '—'}</td><td class="t">${esc(s.data.title)}${s.data.posted ? `<span class="sub mono">${esc(fmtDate(s.data.posted))}</span>` : ''}</td><td>${digLabel(s.data.status)}</td><td>${pageLabel(s)}</td><td><a href="#song/${encodeURIComponent(s.id)}">${s.data.page ? '編集' : '詳しく編集'}</a></td></tr>`).join('')}
+      </tbody></table>` : '<p class="empty">まだ曲がありません。</p>'}
+      <form id="stubs" class="field" style="margin-top:24px" novalidate>
+        <span class="label">曲名をまとめて追加</span>
+        <textarea name="titles" style="min-height:160px" placeholder="曲名を1行に1曲ずつ"></textarea>
+        <span class="hint">曲名だけを「未発掘」「ページなし」で登録します。情報は、あとで各曲の「詳しく編集」から足せます。</span>
+        <div class="actions"><button type="submit" class="btn">${icon('plus')}この曲名で追加</button><a class="linkish" href="#newsong/${encodeURIComponent(p.id)}">1曲ずつ詳しく追加</a></div>
+      </form>
+    </section>` : '<p class="hint" style="color:var(--mute);font-size:14px;margin-top:32px">保存すると、このボカロPの曲をまとめて追加できるようになります。</p>'}`;
+
   const f = $('#f');
   let touched = Boolean(p);
   const taken = D.producers.map((x) => x.id);
   f.addEventListener('input', (e) => {
     markDirty();
-    if (e.target.name === 'reading' && !touched) f.elements.id.value = uniqueId(toRomaji(f.elements.reading.value), taken, p?.id);
-    if (e.target.name === 'id') { touched = true; f.elements.id.value = f.elements.id.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); }
+    const n = e.target.name;
+    if (n === 'reading' && !touched) f.elements.id.value = uniqueId(toRomaji(f.elements.reading.value), taken, p?.id);
+    if (n === 'id') { touched = true; f.elements.id.value = f.elements.id.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); }
+    if (n === 'l-url') {
+      const row = e.target.closest('[data-link]');
+      const g = guessLink(e.target.value);
+      const lab = $('[name="l-label"]', row);
+      if (g && (!lab.value || lab.dataset.auto)) { lab.value = g.label; lab.dataset.auto = '1'; }
+      if (g) $('[name="l-kind"]', row).value = g.kind;
+    }
+    if (n === 'l-label') delete e.target.dataset.auto;
   });
-  $('#add-link').addEventListener('click', () => { $('#links').insertAdjacentHTML('beforeend', linkRow()); markDirty(); });
+  f.addEventListener('change', (e) => { if (['activity', 'l-kind', 'l-state'].includes(e.target.name)) markDirty(); });
+  $('#add-link').addEventListener('click', () => { $('#links').insertAdjacentHTML('beforeend', linkRow()); markDirty(); $('#links > :last-child input').focus(); });
   $('#links').addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('[data-link]').remove(); markDirty(); } });
   $('#del')?.addEventListener('click', async () => {
-    if (!(await confirmDialog('P を削除', `「${esc(d.name)}」を削除します。`, '削除する', true))) return;
+    if (!(await confirmDialog('ボカロPを削除', `「${esc(d.name)}」を削除します。`, '削除する', true))) return;
     try { await api('DELETE', `/api/producer/${encodeURIComponent(p.id)}`); dirty = false; await load(); toast('削除しました'); location.hash = '#producers'; }
     catch (err) { showErrors($('#errors'), err.errors, '削除できませんでした'); }
   });
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const body = f.elements.body.value;
+    if (body.includes('〇〇') && !(await confirmDialog('プロフィールに「〇〇」が残っています', 'ひな形の「〇〇」の部分が書き換えられていません。このまま保存しますか？', 'このまま保存する'))) return;
     const data = {
       name: f.elements.name.value, reading: f.elements.reading.value, aliases: multiValues(f, 'aliases'),
-      links: $$('[data-link]', f).map((r) => ({ label: $('[name="l-label"]', r).value, url: $('[name="l-url"]', r).value })),
+      activeFrom: f.elements.activeFrom.value, activeTo: f.elements.activeTo.value,
+      activity: $('[name="activity"]:checked', f)?.value ?? '不明',
+      links: $$('[data-link]', f).map((r) => ({ label: $('[name="l-label"]', r).value, url: $('[name="l-url"]', r).value, kind: $('[name="l-kind"]', r).value, state: $('[name="l-state"]', r).value })),
     };
     try {
-      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: p?.id ?? null, data, body: f.elements.body.value });
+      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: p?.id ?? null, data, body });
       dirty = false; await load(); toast('保存しました'); skipGuard = true;
       if (location.hash === `#producer/${encodeURIComponent(res.id)}`) route(); else location.hash = `#producer/${encodeURIComponent(res.id)}`;
     } catch (err) { showErrors($('#errors'), err.errors); }
+  });
+  $('#stubs')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const titles = e.target.elements.titles.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!titles.length) { showErrors($('#stub-errors'), ['曲名を1行に1曲ずつ入力してください'], '追加できませんでした'); return; }
+    if (dirty && !(await confirmDialog('保存していない変更があります', '上のボカロPの情報に保存していない変更があります。曲を追加すると、その変更は破棄されます。続けますか？', '続ける'))) return;
+    try {
+      const r = await api('POST', '/api/stubs', { producer: p.id, titles });
+      dirty = false; await load(); toast(`${r.ids.length}曲を追加しました`); route();
+    } catch (err) { showErrors($('#stub-errors'), err.errors, '追加できませんでした'); }
   });
 }
 
 // ---------- 未入力の一覧 ----------
 const CHECKS = [
-  ['解説', (s) => !s.body.trim() || s.body.includes('ここに解説')],
+  ['解説', (s) => !s.body.trim()],
   ['歌詞', (s) => !s.data.lyrics?.trim()],
-  ['削除日', (s) => !s.data.deleted],
+  ['投稿日', (s) => !s.data.posted],
   ['削除理由', (s) => !s.data.reason || s.data.reason === '不明'],
   ['出典', (s) => s.data.reason && s.data.reason !== '不明' && !s.data.reasonSource],
   ['音源', (s) => !s.data.audio],
   ['画像', (s) => !s.data.image],
 ];
-const missing = (s) => CHECKS.filter(([, fn]) => fn(s)).map(([l]) => l);
+const P_CHECKS = [
+  ['プロフィール', (p) => !p.body.trim() || p.body.includes('〇〇')],
+  ['活動期間', (p) => !p.data.activeFrom],
+  ['活動状況', (p) => !p.data.activity || p.data.activity === '不明'],
+];
+const missing = (s) => (s.data.page ? CHECKS.filter(([, fn]) => fn(s)).map(([l]) => l) : []);
+const pMissing = (p) => P_CHECKS.filter(([, fn]) => fn(p)).map(([l]) => l);
+const todoCount = () => D.songs.filter((s) => missing(s).length).length + D.producers.filter((p) => pMissing(p).length).length;
 
 function viewTodo(v) {
   let only = '';
   const draw = () => {
-    const rows = D.songs.map((s) => ({ s, m: missing(s) })).filter((r) => r.m.length && (!only || r.m.includes(only)));
+    const pages = D.songs.filter((s) => s.data.page);
+    const rows = pages.map((s) => ({ s, m: missing(s) })).filter((r) => r.m.length && (!only || r.m.includes(only)));
+    const prows = D.producers.map((p) => ({ p, m: pMissing(p) })).filter((r) => r.m.length);
     v.innerHTML = `
-      <div class="page-head"><div><h1>未入力</h1><p>情報が足りない曲の一覧です。少しずつ埋めていくときの目印にしてください。</p></div></div>
+      <div class="page-head"><div><h1>未入力</h1><p>情報が足りないボカロPと、ページを公開している曲の一覧です。</p></div></div>
+      <h2 class="title-l" style="margin-bottom:16px">ボカロP</h2>
+      <table class="list" style="margin-bottom:64px"><thead><tr><th>名前</th><th>足りない項目</th></tr></thead><tbody>
+      ${prows.length ? prows.map(({ p, m }) => `<tr><td class="t"><a href="#producer/${encodeURIComponent(p.id)}">${esc(p.data.name)}</a></td><td><div class="chips">${m.map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</div></td></tr>`).join('')
+        : '<tr><td colspan="2" class="empty">足りない項目はありません。</td></tr>'}
+      </tbody></table>
+      <h2 class="title-l" style="margin-bottom:16px">ページを公開している曲</h2>
       <div class="choices" role="group" aria-label="項目で絞り込み" style="margin-bottom:24px">
         <button type="button" class="btn btn-sm" data-only="" aria-pressed="${!only}">すべて</button>
-        ${CHECKS.map(([l]) => `<button type="button" class="btn btn-sm" data-only="${l}" aria-pressed="${only === l}">${l}なし（${D.songs.filter((s) => missing(s).includes(l)).length}）</button>`).join('')}
+        ${CHECKS.map(([l]) => `<button type="button" class="btn btn-sm" data-only="${l}" aria-pressed="${only === l}">${l}なし（${pages.filter((s) => missing(s).includes(l)).length}）</button>`).join('')}
       </div>
       <table class="list"><thead><tr><th>曲名</th><th>足りない項目</th></tr></thead><tbody>
       ${rows.length ? rows.map(({ s, m }) => `<tr><td class="t"><a href="#song/${encodeURIComponent(s.id)}">${esc(s.data.title)}</a><span class="sub">${esc(pNames(s.data.producers))}</span></td><td><div class="chips">${m.map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</div></td></tr>`).join('')
@@ -682,7 +849,7 @@ function describeChange(c) {
   let m = path.match(/src\/content\/songs\/([^/]+)\.md$/);
   if (m) return { kind, what: '曲', name: sById(m[1])?.data.title ?? m[1], path };
   m = path.match(/src\/content\/producers\/([^/]+)\.md$/);
-  if (m) return { kind, what: 'P', name: pById(m[1])?.data.name ?? m[1], path };
+  if (m) return { kind, what: 'ボカロP', name: pById(m[1])?.data.name ?? m[1], path };
   if (/public\/images\//.test(path)) return { kind, what: '画像', name: path.split('/').pop(), path };
   return { kind, what: 'ファイル', name: path.split('/').pop(), path };
 }

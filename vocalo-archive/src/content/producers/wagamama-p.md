@@ -2,13 +2,19 @@
 name: "ワガママP"
 reading: "わがままぴー"
 aliases: []
+activeFrom: "2009"
+activeTo: "2014"
+activity: "更新停止（告知なし）"
 links:
   - label: "ニコニコ"
     url: "https://www.nicovideo.jp/user/1812330"
+    state: "削除済み"
   - label: "Piapro"
     url: "https://piapro.jp/kazuma_kousuke"
+    state: "削除済み"
   - label: "X"
     url: "https://twitter.com/progauge"
+    state: "削除済み"
 ---
 
 2010年から2014年までニコニコ動画を中心に活動していたボカロP。

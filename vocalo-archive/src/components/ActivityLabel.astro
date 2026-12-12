@@ -1,0 +1,13 @@
+---
+import Icon from './Icon.astro';
+import type { Activity } from '../lib/constants';
+
+interface Props { activity: Activity; size?: number }
+const { activity, size = 20 } = Astro.props;
+const icon = ({ 活動中: 'activity', 活動休止: 'pause', 引退: 'stop', '更新停止（告知なし）': 'pause', 不明: 'help' } as const)[activity];
+---
+<span class="act"><Icon name={icon} size={size} />{activity}</span>
+
+<style>
+  .act { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; line-height: 1.5; }
+</style>

@@ -5,25 +5,26 @@ import { fmtDate, year, type SongRow } from '../lib/data';
 
 interface Props {
   rows: SongRow[];
-  /** P の列を出すか（Pページでは不要） */
+  /** P の列を出すか（ボカロPページでは不要） */
   showProducer?: boolean;
+  /** No. の列を出すか（ボカロPページ用） */
+  showNo?: boolean;
   /** P・音源・年・タグの絞り込みと並び替えを出すか（楽曲一覧ページ用） */
   full?: boolean;
 }
-const { rows, showProducer = true, full = false } = Astro.props;
+const { rows, showProducer = true, showNo = false, full = false } = Astro.props;
 
 const uniq = (xs: string[]) => [...new Set(xs)];
 const producerOpts = uniq(rows.flatMap((r) => r.producers.map((p) => `${p.id}\t${p.data.name}`))).map((s) => s.split('\t'));
 const vocalOpts = uniq(rows.flatMap((r) => r.song.data.vocals)).sort((a, b) => a.localeCompare(b, 'ja'));
-const yearOpts = uniq(rows.map((r) => year(r.song.data.posted))).sort();
-const delYearOpts = uniq(rows.map((r) => (r.song.data.deleted ? year(r.song.data.deleted) : '')).filter(Boolean)).sort();
+const yearOpts = uniq(rows.map((r) => (r.song.data.posted ? year(r.song.data.posted) : '')).filter(Boolean)).sort();
 const tagOpts = uniq(rows.flatMap((r) => r.song.data.tags)).sort((a, b) => a.localeCompare(b, 'ja'));
 const countOf = (st: string) => rows.filter((r) => r.song.data.status === st).length;
-const cols = showProducer ? 6 : 5;
+const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
 ---
 <div class="song-table" data-song-table>
   <div class="controls">
-    <div class="filters" role="group" aria-label="状態で絞り込み">
+    <div class="filters" role="group" aria-label="発掘状況で絞り込み">
       <button type="button" class="btn" aria-pressed="true" data-status="">すべて（{rows.length}）</button>
       {STATUSES.map((st) => (
         <button type="button" class="btn" aria-pressed="false" data-status={st}>{st}（{countOf(st)}）</button>
@@ -33,7 +34,7 @@ const cols = showProducer ? 6 : 5;
       <div class="selects">
         <label class="field"><span class="label">キーワード</span><input type="text" data-f="q" placeholder="曲名・読み" /></label>
         {showProducer && (
-          <label class="field"><span class="label">P</span>
+          <label class="field"><span class="label">ボカロP</span>
             <select data-f="p"><option value="">すべて</option>{producerOpts.map(([id, name]) => <option value={id}>{name}</option>)}</select>
           </label>
         )}
@@ -43,18 +44,15 @@ const cols = showProducer ? 6 : 5;
         <label class="field"><span class="label">投稿年</span>
           <select data-f="y"><option value="">すべて</option>{yearOpts.map((y) => <option value={y}>{y}</option>)}</select>
         </label>
-        <label class="field"><span class="label">削除年</span>
-          <select data-f="dy"><option value="">すべて</option>{delYearOpts.map((y) => <option value={y}>{y}</option>)}</select>
-        </label>
         <label class="field"><span class="label">タグ</span>
           <select data-f="t"><option value="">すべて</option>{tagOpts.map((t) => <option value={t}>{t}</option>)}</select>
         </label>
         <label class="field"><span class="label">並び順</span>
           <select data-sort>
+            <option value="">標準（ボカロPごとの番号順）</option>
             <option value="posted-asc">投稿日（古い順）</option>
             <option value="posted-desc">投稿日（新しい順）</option>
-            <option value="deleted-desc">削除日（新しい順）</option>
-            <option value="added-desc">追加日（新しい順）</option>
+            <option value="published-desc">ページの公開日（新しい順）</option>
           </select>
         </label>
       </div>
@@ -65,39 +63,42 @@ const cols = showProducer ? 6 : 5;
   <table>
     <thead>
       <tr>
+        {showNo && <th scope="col">No.</th>}
         <th scope="col">曲名</th>
-        {showProducer && <th scope="col">P</th>}
+        {showProducer && <th scope="col">ボカロP</th>}
         <th scope="col">音源</th>
         <th scope="col">投稿日</th>
-        <th scope="col">削除日</th>
-        <th scope="col">状態</th>
+        <th scope="col">発掘状況</th>
       </tr>
     </thead>
     <tbody>
-      {rows.map(({ song, producers }) => (
-        <tr
-          data-status={song.data.status}
-          data-p={producers.map((p) => p.id).join(' ')}
-          data-v={JSON.stringify(song.data.vocals)}
-          data-y={year(song.data.posted)}
-          data-dy={song.data.deleted ? year(song.data.deleted) : ''}
-          data-t={JSON.stringify(song.data.tags)}
-          data-q={`${song.data.title} ${song.data.reading} ${song.data.romaji ?? ''}`.toLowerCase()}
-          data-posted={song.data.posted}
-          data-deleted={song.data.deleted ?? ''}
-          data-added={song.data.addedAt}
-        >
-          <td class="t"><a href={`/songs/${song.id}/`}>{song.data.title}</a></td>
-          {showProducer && <td class="pc">{producers.map((p, i) => <>{i > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</td>}
-          <td class="v">{song.data.vocals.join('、')}</td>
-          <td class="d mono"><span class="m">投稿 </span>{fmtDate(song.data.posted)}</td>
-          <td class="d mono"><span class="m">削除 </span>{fmtDate(song.data.deleted)}</td>
-          <td class="st"><Status status={song.data.status} /></td>
-        </tr>
-      ))}
+      {rows.map(({ song, producers }, i) => {
+        const d = song.data;
+        return (
+          <tr
+            data-i={i}
+            data-status={d.status}
+            data-p={producers.map((p) => p.id).join(' ')}
+            data-v={JSON.stringify(d.vocals)}
+            data-y={d.posted ? year(d.posted) : ''}
+            data-t={JSON.stringify(d.tags)}
+            data-q={`${d.title} ${d.reading ?? ''} ${d.romaji ?? ''}`.toLowerCase()}
+            data-posted={d.posted ?? ''}
+            data-published={d.page ? (d.publishedAt ?? d.addedAt ?? '') : ''}
+          >
+            {showNo && <td class="no mono">{d.no ?? <span class="dash" aria-label="番号なし">—</span>}</td>}
+            <td class="t">{d.page ? <a href={`/songs/${song.id}/`}>{d.title}</a> : d.title}</td>
+            {showProducer && <td class="pc">{producers.map((p, j) => <>{j > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</td>}
+            <td class:list={['v', { none: !d.vocals.length }]}>{d.vocals.length ? d.vocals.join('、') : <span class="dash" aria-label="不明">—</span>}</td>
+            <td class:list={['d mono', { none: !d.posted }]}><span class="m">投稿 </span>{d.posted ? fmtDate(d.posted) : <span class="dash" aria-label="不明">—</span>}</td>
+            <td class="st"><Status status={d.status} /></td>
+          </tr>
+        );
+      })}
       <tr class="empty" hidden data-empty><td colspan={cols}>該当する曲はありません</td></tr>
     </tbody>
   </table>
+  {rows.some((r) => !r.song.data.page) && <p class="note">曲名にリンクのない曲は、まだ個別ページを作っていない曲です。</p>}
 </div>
 
 <style>
@@ -108,17 +109,22 @@ const cols = showProducer ? 6 : 5;
   th { text-align: left; font-size: 14px; font-weight: 700; color: var(--mute); padding: 0 var(--s2) var(--s1) 0; border-bottom: 2px solid var(--ink); }
   td { padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; font-size: 16px; }
   th:last-child, td:last-child { padding-right: 0; }
-  td.t a { font-size: 20px; font-weight: 700; line-height: 1.5; }
+  td.no { color: var(--mute); width: 4em; }
+  td.t { font-size: 20px; font-weight: 700; line-height: 1.5; }
   td.d { white-space: nowrap; }
+  .dash { color: #767676; }
   .m { display: none; }
+  .note { margin-top: var(--s2); font-size: 14px; color: var(--mute); }
   .empty td { color: var(--mute); }
   tr[hidden] { display: none !important; }
   @media (max-width: 720px) {
     thead { display: none; }
-    tbody tr { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: var(--s2); padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
-    td { border: 0; padding: 0; }
-    td.t, td.pc, td.v, td.st { grid-column: 1 / -1; }
-    .m { display: inline; font-family: 'Noto Sans JP', sans-serif; color: var(--mute); font-size: 14px; }
+    tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
+    td { border: 0; padding: 0; grid-column: 2; font-size: 14px; }
+    td.no { grid-column: 1; grid-row: span 5; }
+    td.t { font-size: 20px; }
+    td.none { display: none; }
+    .m { display: inline; font-family: 'Noto Sans JP', sans-serif; color: var(--mute); }
   }
 </style>
 
@@ -128,14 +134,14 @@ const cols = showProducer ? 6 : 5;
     const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr:not([data-empty])')];
     const empty = root.querySelector<HTMLElement>('[data-empty]')!;
     const count = root.querySelector('[data-count]')!;
-    const statusBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-status]')].filter((el) => el.tagName === 'BUTTON');
+    const statusBtns = [...root.querySelectorAll<HTMLButtonElement>('button[data-status]')];
     const get = (k: string) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)?.value ?? '';
     const sortSel = root.querySelector<HTMLSelectElement>('[data-sort]');
     let status = '';
 
-    // URL の ?status= ?p= ?v= ?y= ?t= ?q= から初期値を入れる（リンクで絞り込んだ状態を共有できる）
+    // URL の ?status= ?p= ?v= ?y= ?t= ?q= ?sort= から初期値を入れる（絞り込んだ状態をリンクで共有できる）
     const params = new URLSearchParams(location.search);
-    for (const k of ['q', 'p', 'v', 'y', 'dy', 't']) {
+    for (const k of ['q', 'p', 'v', 'y', 't']) {
       const el = root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`);
       const val = params.get(k);
       if (el && val) el.value = val;
@@ -144,7 +150,7 @@ const cols = showProducer ? 6 : 5;
 
     const apply = () => {
       const q = get('q').trim().toLowerCase();
-      const p = get('p'), v = get('v'), y = get('y'), dy = get('dy'), t = get('t');
+      const p = get('p'), v = get('v'), y = get('y'), t = get('t');
       let n = 0;
       for (const r of rows) {
         const d = r.dataset;
@@ -153,7 +159,6 @@ const cols = showProducer ? 6 : 5;
           (!p || d.p!.split(' ').includes(p)) &&
           (!v || JSON.parse(d.v!).includes(v)) &&
           (!y || d.y === y) &&
-          (!dy || d.dy === dy) &&
           (!t || JSON.parse(d.t!).includes(t)) &&
           (!q || d.q!.includes(q));
         r.hidden = !ok;
@@ -166,9 +171,12 @@ const cols = showProducer ? 6 : 5;
 
     const sort = () => {
       if (!sortSel) return;
-      const [key, dir] = sortSel.value.split('-') as [string, string];
+      const val = sortSel.value;
       const sorted = [...rows].sort((a, b) => {
+        if (!val) return Number(a.dataset.i) - Number(b.dataset.i);
+        const [key, dir] = val.split('-') as [string, string];
         const x = a.dataset[key] ?? '', y = b.dataset[key] ?? '';
+        if (!x || !y) return x ? -1 : y ? 1 : 0; // 不明なものは常に後ろ
         return dir === 'asc' ? x.localeCompare(y) : y.localeCompare(x);
       });
       sorted.forEach((r) => tbody.insertBefore(r, empty));
@@ -179,7 +187,7 @@ const cols = showProducer ? 6 : 5;
     sortSel?.addEventListener('change', sort);
     const sortParam = params.get('sort');
     if (sortSel && sortParam) {
-      const opt = [...sortSel.options].find((o) => o.value === sortParam || o.value.startsWith(`${sortParam}-`));
+      const opt = [...sortSel.options].find((o) => o.value && (o.value === sortParam || o.value.startsWith(`${sortParam}-`)));
       if (opt) { sortSel.value = opt.value; sort(); }
     }
     apply();

@@ -6,48 +6,53 @@ import { loadAll, songsOf, fmtDate } from '../lib/data';
 import { SITE_NAME, SITE_DESCRIPTION } from '../lib/constants';
 
 const { producers, songs } = await loadAll();
-const recent = [...songs].sort((a, b) => b.song.data.addedAt.localeCompare(a.song.data.addedAt)).slice(0, 6);
+const pub = (r: (typeof songs)[number]) => r.song.data.publishedAt ?? r.song.data.addedAt ?? '';
+const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).localeCompare(pub(a))).slice(0, 6);
 ---
 <Base>
   <section class="wrap hero">
     <h1 class="title-xl">{SITE_NAME}</h1>
-    <p class="lead">{SITE_DESCRIPTION}。現在 <b class="mono">{songs.length}</b> 曲・<b class="mono">{producers.length}</b> 人のPを記録しています。</p>
+    <p class="lead">{SITE_DESCRIPTION}。現在 <b class="mono">{producers.length}</b> 人のボカロP・<b class="mono">{songs.length}</b> 曲を記録しています。</p>
     <form class="bigsearch" action="/search/" method="get" role="search">
       <label class="visually-hidden" for="q">サイト内検索</label>
       <Icon name="search" />
-      <input id="q" type="search" name="q" placeholder="曲名・P名・歌詞で検索" />
+      <input id="q" type="search" name="q" placeholder="曲名・P名で検索" />
       <button class="btn go" type="submit">検索</button>
     </form>
   </section>
 
-  <section class="wrap section">
-    <div class="head">
-      <h2 class="title-l">最近追加された曲</h2>
-      <a href="/songs/?sort=added" class="more">楽曲一覧へ<Icon name="arrow-right" size={20} /></a>
-    </div>
-    <ul class="recent">
-      {recent.map(({ song, producers: ps }) => (
-        <li>
-          <span class="label mono">{fmtDate(song.data.addedAt)} 追加</span>
-          <a class="t" href={`/songs/${song.id}/`}>{song.data.title}</a>
-          <span class="p">{ps.map((p) => p.data.name).join('、')}</span>
-          <Status status={song.data.status} />
-        </li>
-      ))}
-    </ul>
-  </section>
+  <div class="wrap">
+    {recent.length > 0 && (
+      <section class="section">
+        <div class="head">
+          <h2 class="title-l">最近ページが公開された曲</h2>
+          <a href="/songs/?sort=published" class="more">楽曲一覧へ<Icon name="arrow-right" size={20} /></a>
+        </div>
+        <ul class="recent">
+          {recent.map(({ song, producers: ps }) => (
+            <li>
+              <span class="label mono">{fmtDate(pub({ song, producers: ps }), '')} 公開</span>
+              <a class="t" href={`/songs/${song.id}/`}>{song.data.title}</a>
+              <span class="p">{ps.map((p) => p.data.name).join('、')}</span>
+              <Status status={song.data.status} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
-  <section class="wrap section">
-    <div class="head">
-      <h2 class="title-l">P一覧</h2>
-      <a href="/p/" class="more">すべて見る<Icon name="arrow-right" size={20} /></a>
-    </div>
-    <ul class="plist">
-      {producers.map((p) => (
-        <li><a href={`/p/${p.id}/`}>{p.data.name}</a><span class="label">{songsOf(songs, p.id).length}曲</span></li>
-      ))}
-    </ul>
-  </section>
+    <section class="section">
+      <div class="head">
+        <h2 class="title-l">ボカロP一覧</h2>
+        <a href="/p/" class="more">すべて見る<Icon name="arrow-right" size={20} /></a>
+      </div>
+      <ul class="plist">
+        {producers.map((p) => (
+          <li><a href={`/p/${p.id}/`}>{p.data.name}</a><span class="label">{songsOf(songs, p.id).length}曲</span></li>
+        ))}
+      </ul>
+    </section>
+  </div>
 </Base>
 
 <style>

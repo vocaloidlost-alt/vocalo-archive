@@ -1,32 +1,57 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { loadAll, songsOf } from '../../lib/data';
+import ActivityLabel from '../../components/ActivityLabel.astro';
+import { ACTIVITIES } from '../../lib/constants';
+import { loadAll, songsOf, activeSpan } from '../../lib/data';
 
 const { producers, songs } = await loadAll();
-const list = producers.map((p) => ({ p, n: songsOf(songs, p.id).length }));
+const list = producers.map((p) => { const rows = songsOf(songs, p.id); return { p, n: rows.length, span: activeSpan(p, rows) }; });
+const countOf = (a: string) => producers.filter((p) => p.data.activity === a).length;
 ---
-<Base title="P一覧" current="p">
+<Base title="ボカロP一覧" current="p">
   <section class="wrap hero">
-    <h1 class="title-xl">P一覧</h1>
+    <h1 class="title-xl">ボカロP一覧</h1>
     <p class="lead">読みの五十音順です。</p>
   </section>
-  <section class="wrap section-sm">
-    <ul class="plist">
-      {list.map(({ p, n }) => (
-        <li>
-          <a href={`/p/${p.id}/`}>{p.data.name}</a>
-          <span class="label">{p.data.reading}・削除曲 {n}曲</span>
-        </li>
-      ))}
-    </ul>
-  </section>
+  <div class="wrap">
+    <section class="section-sm" data-plist>
+      <div class="filters" role="group" aria-label="活動状況で絞り込み">
+        <button type="button" class="btn" aria-pressed="true" data-a="">すべて（{producers.length}）</button>
+        {ACTIVITIES.map((a) => <button type="button" class="btn" aria-pressed="false" data-a={a}>{a}（{countOf(a)}）</button>)}
+      </div>
+      <ul class="plist">
+        {list.map(({ p, n, span }) => (
+          <li data-activity={p.data.activity}>
+            <a href={`/p/${p.id}/`}>{p.data.name}</a>
+            <span class="label">{p.data.reading}</span>
+            <span class="meta"><span class="mono">{span}</span><ActivityLabel activity={p.data.activity} size={16} /></span>
+            <span class="label">削除された楽曲 {n}曲</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
 </Base>
 
 <style>
   .hero { padding-top: var(--s8); }
   .lead { margin-top: var(--s1); color: var(--mute); }
-  .plist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--s4); }
-  .plist li { border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  .filters { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s3); }
+  .plist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: var(--s4); }
+  .plist li { display: grid; border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  .plist li[hidden] { display: none; }
   .plist a { font-size: 24px; font-weight: 700; line-height: 1.5; }
-  .plist .label { display: block; font-weight: 400; }
+  .plist .label { font-weight: 400; }
+  .meta { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; font-size: 14px; margin-top: var(--s1); }
 </style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-plist]')!;
+  const btns = [...root.querySelectorAll<HTMLButtonElement>('button[data-a]')];
+  const items = [...root.querySelectorAll<HTMLElement>('li[data-activity]')];
+  btns.forEach((b) => b.addEventListener('click', () => {
+    const a = b.dataset.a ?? '';
+    btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    items.forEach((li) => { li.hidden = Boolean(a) && li.dataset.activity !== a; });
+  }));
+</script>

@@ -1,17 +1,19 @@
 ---
 import Base from '../../layouts/Base.astro';
 import SongTable from '../../components/SongTable.astro';
-import { loadAll } from '../../lib/data';
+import { loadAll, songOrder } from '../../lib/data';
 
 const { songs } = await loadAll();
+// ボカロP（読みの五十音順）ごとにまとめ、その中は番号順
+const rows = [...songs].sort((a, b) => (a.producers[0]?.data.reading ?? '').localeCompare(b.producers[0]?.data.reading ?? '', 'ja') || songOrder(a.song, b.song));
 ---
 <Base title="楽曲一覧" current="songs">
   <section class="wrap hero">
     <h1 class="title-xl">楽曲一覧</h1>
-    <p class="lead">記録しているすべての削除曲です。状態・P・音源・投稿年・タグで絞り込めます。</p>
+    <p class="lead">記録しているすべての削除された楽曲です。発掘状況・ボカロP・音源・投稿年・タグで絞り込めます。</p>
   </section>
   <section class="wrap section-sm">
-    <SongTable rows={songs} full />
+    <SongTable rows={rows} full />
   </section>
 </Base>
 

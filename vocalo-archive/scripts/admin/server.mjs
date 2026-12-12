@@ -21,11 +21,17 @@ const AUDIO_BASE = (process.env.PUBLIC_AUDIO_BASE || '').replace(/\/$/, '');
 // ---- 定数はサイトと同じものを src/lib/constants.ts から読む ----
 const constantsSrc = readFileSync(join(ROOT, 'src/lib/constants.ts'), 'utf8');
 const readList = (name) => {
-  const m = constantsSrc.match(new RegExp(`${name}\\s*=\\s*\\[([^\\]]*)\\]`));
+  const m = constantsSrc.match(new RegExp(`const ${name}[^=]*=\\s*\\[([^\\]]*)\\]`));
   return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]) : [];
 };
 const STATUSES = readList('STATUSES');
 const RELATIONS = readList('RELATIONS');
+const ACTIVITIES = readList('ACTIVITIES');
+const LINK_KINDS = readList('LINK_KINDS');
+const LINK_STATES = readList('LINK_STATES');
+const DEAD_STATES = readList('DEAD_STATES');
+const INFO_DOMAINS = readList('INFO_DOMAINS');
+const SITE_NAME = (constantsSrc.match(/SITE_NAME\s*=\s*'([^']*)'/) || [])[1] || '';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
@@ -53,13 +59,19 @@ const str = (v) => (v === undefined || v === null ? '' : v instanceof Date ? v.t
 function loadSongs() {
   return listIds(SONGS_DIR).map((id) => {
     const { data, body } = parseMd(readFileSync(join(SONGS_DIR, `${id}.md`), 'utf8'));
-    for (const k of ['posted', 'deleted', 'addedAt']) if (data[k] !== undefined) data[k] = str(data[k]);
+    for (const k of ['posted', 'deleted', 'addedAt', 'publishedAt']) if (data[k] !== undefined) data[k] = str(data[k]);
+    // 以前の形式のデータに合わせる（page がなければページあり、旧「状態」は未発掘）
+    if (data.page === undefined) data.page = true;
+    if (!STATUSES.includes(data.status)) data.status = '未発掘';
+    if (data.no !== undefined) data.no = String(data.no).padStart(3, '0');
     return { id, data, body };
   });
 }
 function loadProducers() {
   return listIds(PRODUCERS_DIR).map((id) => {
     const { data, body } = parseMd(readFileSync(join(PRODUCERS_DIR, `${id}.md`), 'utf8'));
+    for (const k of ['activeFrom', 'activeTo']) if (data[k] !== undefined) data[k] = str(data[k]);
+    if (!ACTIVITIES.includes(data.activity)) data.activity = '不明';
     return { id, data, body };
   });
 }
@@ -67,30 +79,46 @@ function loadProducers() {
 // ---- 入力の整形と検証 ----
 const clean = (v) => (typeof v === 'string' ? v.trim() : v);
 const isUrl = (v) => { try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; } };
+const padNo = (v) => (/^\d{1,3}$/.test(String(v ?? '').trim()) ? String(v).trim().padStart(3, '0') : null);
 
 function normalizeSong(input, producerIds, songIds) {
   const e = [];
   const d = {};
   const s = (k) => clean(input[k] ?? '');
   const arr = (k) => (Array.isArray(input[k]) ? input[k].map(clean).filter(Boolean) : []);
+  const opt = (k) => { if (s(k)) d[k] = s(k); };
 
   d.title = s('title'); if (!d.title) e.push('曲名を入力してください');
-  d.reading = s('reading'); if (!d.reading) e.push('読みを入力してください');
-  if (s('romaji')) d.romaji = s('romaji');
+  d.page = Boolean(input.page);
+  if (d.page) {
+    const no = padNo(input.no);
+    if (!no || no === '000') e.push('ページを公開するときは、番号（1〜999）を入力してください');
+    else d.no = no;
+  } else if (padNo(input.no)) d.no = padNo(input.no);
+  opt('reading'); opt('romaji');
   d.producers = arr('producers');
-  if (!d.producers.length) e.push('P を1人以上選んでください');
-  for (const p of d.producers) if (!producerIds.includes(p)) e.push(`P「${p}」が見つかりません`);
-  d.vocals = arr('vocals'); if (!d.vocals.length) e.push('使用音源を1つ以上入力してください');
-  d.posted = s('posted');
-  if (!DATE_RE.test(d.posted)) e.push('投稿日は YYYY-MM-DD（または YYYY-MM / YYYY）で入力してください');
+  if (!d.producers.length) e.push('ボカロP を1人以上選んでください');
+  for (const p of d.producers) if (!producerIds.includes(p)) e.push(`ボカロP「${p}」が見つかりません`);
+  const vocals = arr('vocals'); if (vocals.length) d.vocals = vocals;
+  if (s('posted')) { d.posted = s('posted'); if (!DATE_RE.test(d.posted)) e.push('投稿日は YYYY-MM-DD（または YYYY-MM / YYYY）で入力してください'); }
   if (s('deleted')) { d.deleted = s('deleted'); if (!DATE_RE.test(d.deleted)) e.push('削除日の形式が正しくありません'); }
-  d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('状態を選んでください');
-  d.host = s('host'); if (!d.host) e.push('投稿先を入力してください');
-  if (s('originalId')) d.originalId = s('originalId');
+  d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('発掘状況を選んでください');
+  opt('host'); opt('originalId');
   if (s('originalUrl')) { d.originalUrl = s('originalUrl'); if (!isUrl(d.originalUrl)) e.push('元のURLの形式が正しくありません'); }
   d.reason = s('reason') || '不明';
-  if (s('reasonSource')) d.reasonSource = s('reasonSource');
+  opt('reasonSource');
   if (s('reasonSourceUrl')) { d.reasonSourceUrl = s('reasonSourceUrl'); if (!isUrl(d.reasonSourceUrl)) e.push('出典のURLの形式が正しくありません'); }
+
+  const sources = (Array.isArray(input.sources) ? input.sources : [])
+    .map((x) => { const o = { label: clean(x.label ?? '') }; if (clean(x.url)) o.url = clean(x.url); return o; })
+    .filter((x) => x.label || x.url);
+  for (const x of sources) { if (!x.label) e.push('発掘元の説明を入力してください'); if (x.url && !isUrl(x.url)) e.push(`発掘元「${x.label}」のURLの形式が正しくありません`); }
+  if (sources.length) d.sources = sources;
+  const videos = (Array.isArray(input.videos) ? input.videos : [])
+    .map((x) => { const o = {}; if (clean(x.label)) o.label = clean(x.label); o.url = clean(x.url ?? ''); return o; })
+    .filter((x) => x.label || x.url);
+  for (const x of videos) if (!isUrl(x.url)) e.push(`映像のURL${x.label ? `（${x.label}）` : ''}の形式が正しくありません`);
+  if (videos.length) d.videos = videos;
 
   const related = (Array.isArray(input.related) ? input.related : [])
     .map((r) => {
@@ -115,10 +143,11 @@ function normalizeSong(input, producerIds, songIds) {
   if (tags.size) d.tags = [...tags];
   if (related.length) d.related = related;
 
-  if (s('audio')) d.audio = s('audio');
-  if (s('image')) d.image = s('image');
+  opt('audio'); opt('image');
   d.addedAt = s('addedAt') || today();
   if (!DATE_RE.test(d.addedAt)) e.push('記録した日の形式が正しくありません');
+  if (s('publishedAt')) d.publishedAt = s('publishedAt');
+  if (d.page && !d.publishedAt) d.publishedAt = today();
   const lyrics = (input.lyrics ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
   if (lyrics.trim()) d.lyrics = lyrics;
   return { data: d, errors: e };
@@ -130,8 +159,18 @@ function normalizeProducer(input) {
   d.name = clean(input.name ?? ''); if (!d.name) e.push('名前を入力してください');
   d.reading = clean(input.reading ?? ''); if (!d.reading) e.push('読みを入力してください');
   d.aliases = (Array.isArray(input.aliases) ? input.aliases : []).map(clean).filter(Boolean);
+  const from = clean(input.activeFrom ?? '');
+  const to = clean(input.activeTo ?? '');
+  if (from) { if (!DATE_RE.test(from)) e.push('活動開始は YYYY または YYYY-MM で入力してください'); d.activeFrom = from; }
+  if (to) { if (to !== '不明' && !DATE_RE.test(to)) e.push('活動終了は YYYY・YYYY-MM か「不明」で入力してください'); d.activeTo = to; }
+  d.activity = ACTIVITIES.includes(input.activity) ? input.activity : '不明';
   d.links = (Array.isArray(input.links) ? input.links : [])
-    .map((l) => ({ label: clean(l.label ?? ''), url: clean(l.url ?? '') }))
+    .map((l) => {
+      const o = { label: clean(l.label ?? ''), url: clean(l.url ?? '') };
+      if (LINK_KINDS.includes(l.kind)) o.kind = l.kind;
+      o.state = LINK_STATES.includes(l.state) ? l.state : '利用可能';
+      return o;
+    })
     .filter((l) => l.label || l.url);
   for (const l of d.links) {
     if (!l.label) e.push('リンクのラベルを入力してください');
@@ -146,33 +185,52 @@ function today() {
 }
 
 // ---- 曲・P の保存と削除 ----
-function saveSong({ id, prevId, data, body }) {
-  if (!ID_RE.test(id || '')) return { status: 400, errors: ['ID は半角英小文字・数字・ハイフンで入力してください'] };
+// 曲のファイル名（ID）：ページを公開した曲は「ボカロPのID-番号」、ページのない曲は「ボカロPのID-draft-連番」（URL には出ない）
+function draftId(pid, taken) {
+  let k = 1;
+  while (taken.includes(`${pid}-draft-${k}`)) k++;
+  return `${pid}-draft-${k}`;
+}
+
+/** 曲のファイル名を変え、画像のファイル名とほかの曲からのリンクも合わせる */
+function renameSong(songs, prevId, id, d) {
+  if (d.image?.startsWith(`/images/songs/${prevId}.`)) {
+    const ext = extname(d.image);
+    const from = join(IMG_DIR, `${prevId}${ext}`);
+    if (existsSync(from)) { renameSync(from, join(IMG_DIR, `${id}${ext}`)); d.image = `/images/songs/${id}${ext}`; }
+  }
+  if (existsSync(join(SONGS_DIR, `${prevId}.md`))) unlinkSync(join(SONGS_DIR, `${prevId}.md`));
+  for (const s of songs) {
+    if (s.id === prevId || !Array.isArray(s.data.related)) continue;
+    let changed = false;
+    for (const r of s.data.related) if (r.song === prevId) { r.song = id; changed = true; }
+    if (changed) writeMd(join(SONGS_DIR, `${s.id}.md`), s.data, s.body);
+  }
+}
+
+function saveSong({ prevId, data, body }) {
   if (prevId && !ID_RE.test(prevId)) return { status: 400, errors: ['元の ID が正しくありません'] };
   const songs = loadSongs();
   const songIds = songs.map((s) => s.id);
-  if ((!prevId || prevId !== id) && songIds.includes(id)) return { status: 409, errors: [`ID「${id}」はすでに使われています`] };
   if (prevId && !songIds.includes(prevId)) return { status: 404, errors: ['編集中の曲が見つかりません。画面を読み込み直してください'] };
 
-  const { data: d, errors } = normalizeSong(data || {}, listIds(PRODUCERS_DIR), [...songIds.filter((x) => x !== prevId), id]);
+  const { data: d, errors } = normalizeSong(data || {}, listIds(PRODUCERS_DIR), songIds.filter((x) => x !== prevId));
   if (errors.length) return { status: 400, errors };
 
-  if (prevId && prevId !== id) {
-    // 画像のファイル名も ID に合わせる
-    if (d.image?.startsWith(`/images/songs/${prevId}.`)) {
-      const ext = extname(d.image);
-      const from = join(IMG_DIR, `${prevId}${ext}`);
-      if (existsSync(from)) { renameSync(from, join(IMG_DIR, `${id}${ext}`)); d.image = `/images/songs/${id}${ext}`; }
+  const p0 = d.producers[0];
+  let id;
+  if (d.page) {
+    id = `${p0}-${d.no}`;
+    if (id !== prevId && songIds.includes(id)) {
+      const other = songs.find((s) => s.id === id);
+      return { status: 409, errors: [`${p0} の番号 ${d.no} は「${other?.data.title ?? id}」で使われています`] };
     }
-    unlinkSync(join(SONGS_DIR, `${prevId}.md`));
-    // ほかの曲からのリンクを付け替える
-    for (const s of songs) {
-      if (s.id === prevId || !Array.isArray(s.data.related)) continue;
-      let changed = false;
-      for (const r of s.data.related) if (r.song === prevId) { r.song = id; changed = true; }
-      if (changed) writeMd(join(SONGS_DIR, `${s.id}.md`), s.data, s.body);
-    }
+  } else {
+    id = prevId || draftId(p0, songIds);
   }
+  if (!ID_RE.test(id)) return { status: 400, errors: ['ボカロP の ID が正しくありません'] };
+
+  if (prevId && prevId !== id) renameSong(songs, prevId, id, d);
   writeMd(join(SONGS_DIR, `${id}.md`), d, body);
   return { status: 200, id };
 }
@@ -197,19 +255,50 @@ function deleteSong(id) {
   return { status: 200 };
 }
 
+/** ボカロP のページから曲名だけをまとめて登録する */
+function addStubs({ producer, titles }) {
+  if (!listIds(PRODUCERS_DIR).includes(producer)) return { status: 404, errors: ['ボカロP が見つかりません'] };
+  const list = (Array.isArray(titles) ? titles : []).map(clean).filter(Boolean);
+  if (!list.length) return { status: 400, errors: ['曲名を1行に1曲ずつ入力してください'] };
+  const taken = listIds(SONGS_DIR);
+  const ids = [];
+  for (const title of list) {
+    const id = draftId(producer, taken);
+    taken.push(id);
+    writeMd(join(SONGS_DIR, `${id}.md`), { title, page: false, producers: [producer], status: '未発掘', addedAt: today() }, '');
+    ids.push(id);
+  }
+  return { status: 200, ids };
+}
+
 function saveProducer({ id, prevId, data, body }) {
   if (!ID_RE.test(id || '')) return { status: 400, errors: ['ID は半角英小文字・数字・ハイフンで入力してください'] };
   const ids = listIds(PRODUCERS_DIR);
   if ((!prevId || prevId !== id) && ids.includes(id)) return { status: 409, errors: [`ID「${id}」はすでに使われています`] };
-  if (prevId && !ids.includes(prevId)) return { status: 404, errors: ['編集中の P が見つかりません。画面を読み込み直してください'] };
+  if (prevId && !ids.includes(prevId)) return { status: 404, errors: ['編集中の ボカロP が見つかりません。画面を読み込み直してください'] };
   const { data: d, errors } = normalizeProducer(data || {});
   if (errors.length) return { status: 400, errors };
   if (prevId && prevId !== id) {
     unlinkSync(join(PRODUCERS_DIR, `${prevId}.md`));
-    for (const s of loadSongs()) {
+    // 曲側の指定を書き換え、ページのある曲はファイル名（URL）も新しい ID に合わせる
+    let songs = loadSongs();
+    for (const s of songs) {
       if (!Array.isArray(s.data.producers) || !s.data.producers.includes(prevId)) continue;
       s.data.producers = s.data.producers.map((p) => (p === prevId ? id : p));
       writeMd(join(SONGS_DIR, `${s.id}.md`), s.data, s.body);
+    }
+    songs = loadSongs();
+    const taken = songs.map((s) => s.id);
+    for (const s of songs) {
+      if (s.data.producers?.[0] !== id) continue;
+      let next = null;
+      if (s.data.page !== false && s.data.no && s.id === `${prevId}-${s.data.no}`) next = `${id}-${s.data.no}`;
+      else if (s.data.page === false && s.id.startsWith(`${prevId}-draft-`)) next = draftId(id, taken);
+      if (next && !taken.includes(next)) {
+        taken.push(next);
+        renameSong(songs, s.id, next, s.data);
+        writeMd(join(SONGS_DIR, `${next}.md`), s.data, s.body);
+      }
     }
   }
   writeMd(join(PRODUCERS_DIR, `${id}.md`), d, body);
@@ -219,9 +308,9 @@ function saveProducer({ id, prevId, data, body }) {
 function deleteProducer(id) {
   if (!ID_RE.test(id)) return { status: 400, errors: ['ID が正しくありません'] };
   const file = join(PRODUCERS_DIR, `${id}.md`);
-  if (!existsSync(file)) return { status: 404, errors: ['P が見つかりません'] };
+  if (!existsSync(file)) return { status: 404, errors: ['ボカロP が見つかりません'] };
   const used = loadSongs().filter((s) => (s.data.producers || []).includes(id));
-  if (used.length) return { status: 409, errors: [`この P の曲が ${used.length} 曲あるため削除できません（${used.map((s) => s.data.title).join('、')}）。先に曲を削除するか、別の P に付け替えてください`] };
+  if (used.length) return { status: 409, errors: [`このボカロP の曲が ${used.length} 曲あるため削除できません（${used.slice(0, 5).map((s) => s.data.title).join('、')}${used.length > 5 ? ' ほか' : ''}）。先に曲を削除するか、別のボカロP に付け替えてください`] };
   unlinkSync(file);
   return { status: 200 };
 }
@@ -338,6 +427,7 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/data') {
         return send(res, 200, {
           songs: loadSongs(), producers: loadProducers(), statuses: STATUSES, relations: RELATIONS,
+          activities: ACTIVITIES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME,
           r2: Boolean(R2_BUCKET && AUDIO_BASE), audioBase: AUDIO_BASE, today: today(),
         });
       }
@@ -347,6 +437,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && path === '/api/song') return reply(res, saveSong(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/song/')) return reply(res, deleteSong(path.slice(10)));
+    if (req.method === 'POST' && path === '/api/stubs') return reply(res, addStubs(JSON.parse(await readBody(req, 1e6))));
     if (req.method === 'POST' && path === '/api/producer') return reply(res, saveProducer(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/producer/')) return reply(res, deleteProducer(path.slice(14)));
     if (req.method === 'POST' && path === '/api/upload/image') {
