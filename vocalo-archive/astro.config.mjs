@@ -2,7 +2,7 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  // 公開後のURLに書き換える（例: https://xxxx.pages.dev）
-  site: 'https://example.pages.dev',
+  // 公開しているサイトのURL
+  site: 'https://vocaloidlost-wiki.vocaloidlost.workers.dev',
   build: { format: 'directory' },
 });
