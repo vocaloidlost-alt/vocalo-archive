@@ -25,35 +25,24 @@ npm run dev               # http://localhost:4321 で確認
 
 見本として `sample-p`（P）と `sample-01`〜`03`（曲）が入っています。実際のデータを入れたら削除してください。
 
-## 3. 曲と P を追加する
+## 3. 曲と P を追加する（管理画面）
 
-### P を追加
+フォルダの中の **「管理画面を開く.bat」をダブルクリック**すると、ブラウザに管理画面が開きます（初回は必要なパッケージのインストールが先に走ります）。
+Mac などでは `npm run admin` で開きます。黒い画面（cmd）は、管理画面を使っている間は閉じないでください。
 
-```sh
-npm run new:p
-```
+管理画面でできること:
 
-質問に答えると `src/content/producers/<ID>.md` ができます。本文（`---` の下）にプロフィールを書きます。
+- **曲**：追加・編集・削除。P は一覧から選び、その場で新しい P も追加できる
+  - 読みを入れると ID（URL）を自動で作る
+  - 元のURLを貼ると、投稿先と動画IDを自動で入れる（ニコニコ、YouTube、piapro、bilibili など）
+  - 動画IDや曲名が既存の曲と同じなら警告を出す
+  - 「プレビュー」で、サイトと同じ見た目で確認できる
+  - 関連する曲（リメイク版・リメイク元・カバーの原曲）を記録すると、タグが自動で付く
+- **P**：追加・編集・削除（曲が登録されている P は削除できない）。ID を変えると、曲側の指定も自動で書き換える
+- **未入力**：解説・歌詞・削除日・削除理由・出典・音源・画像が足りない曲の一覧
+- **公開**：変更したファイルの一覧を確認し、ボタン1つで GitHub に送信（数分でサイトに反映）
 
-### 曲を追加
-
-```sh
-npm run new:song
-```
-
-質問に答えると `src/content/songs/<ID>.md` ができます。
-
-- 音源ファイルのパスを入れると、R2 にアップロードします（`.env` の `R2_BUCKET` が必要）
-- 画像のパスを入れると、`public/images/songs/` にコピーします
-- 歌詞はテキストファイルを指定するか、あとで直接書きます
-- 本文（`---` の下）に解説を書きます
-
-確認して問題なければ push します。数分で公開サイトに反映されます。
-
-```sh
-npm run dev
-git add . && git commit -m "add <曲名>" && git push
-```
+ファイルを直接編集してもかまいません。管理画面は開き直すと最新の内容を読み込みます。
 
 ### 曲ファイルの項目
 
@@ -73,6 +62,7 @@ git add . && git commit -m "add <曲名>" && git push
 | `reason` | | 削除理由。公式の情報だけを書く。省略すると「不明」 |
 | `reasonSource` / `reasonSourceUrl` | | 削除理由の出典と、そのURL |
 | `tags` | | タグの配列 |
+| `related` | | 関連する曲の配列。`type`（`リメイク版` / `リメイク元` / `原曲`）、`title`、`author`、`url`、`song`（このアーカイブの曲ID） |
 | `audio` | | R2 上のファイル名（例: `"songs/xxx.mp3"`）か、完全なURL |
 | `image` | | 画像のパス（例: `"/images/songs/xxx.webp"`） |
 | `lyrics` | | 歌詞。`lyrics: |` の次の行から、各行の頭に半角スペース2つ |
@@ -82,7 +72,7 @@ git add . && git commit -m "add <曲名>" && git push
 
 ### 状態の種類を増やしたいとき
 
-`src/lib/constants.ts` の `STATUSES` に追加し、`src/components/Status.astro` にアイコンを割り当てます。`scripts/new-song.mjs` の `STATUSES` にも同じものを追加します。
+`src/lib/constants.ts` の `STATUSES` に追加し、`src/components/Status.astro` にアイコンを割り当てます。管理画面は同じファイルを読むので、変更は不要です。
 
 ## 4. 公開する（Cloudflare Pages）
 
@@ -115,7 +105,7 @@ git add . && git commit -m "add <曲名>" && git push
    ```
 5. Cloudflare Pages の環境変数 `PUBLIC_AUDIO_BASE` にも同じURLを入れる
 
-`npm run new:song` で音源を指定すると、`songs/<曲のID>.mp3` という名前でアップロードされます。
+設定後に管理画面を開き直すと、曲の画面で音源ファイルを選べるようになり、保存時に `songs/<曲のID>.mp3` という名前でアップロードされます。
 手動でアップロードする場合:
 
 ```sh
@@ -152,7 +142,7 @@ src/
     search.astro      検索
   styles/global.css   色・文字・余白の基準
 public/images/songs/  サムネイル画像
-scripts/              new:song / new:p のスクリプト
+scripts/admin/        管理画面（npm run admin）
 ```
 
 ## 8. デザインの決まりごと

@@ -16,6 +16,7 @@ const uniq = (xs: string[]) => [...new Set(xs)];
 const producerOpts = uniq(rows.flatMap((r) => r.producers.map((p) => `${p.id}\t${p.data.name}`))).map((s) => s.split('\t'));
 const vocalOpts = uniq(rows.flatMap((r) => r.song.data.vocals)).sort((a, b) => a.localeCompare(b, 'ja'));
 const yearOpts = uniq(rows.map((r) => year(r.song.data.posted))).sort();
+const delYearOpts = uniq(rows.map((r) => (r.song.data.deleted ? year(r.song.data.deleted) : '')).filter(Boolean)).sort();
 const tagOpts = uniq(rows.flatMap((r) => r.song.data.tags)).sort((a, b) => a.localeCompare(b, 'ja'));
 const countOf = (st: string) => rows.filter((r) => r.song.data.status === st).length;
 const cols = showProducer ? 6 : 5;
@@ -41,6 +42,9 @@ const cols = showProducer ? 6 : 5;
         </label>
         <label class="field"><span class="label">投稿年</span>
           <select data-f="y"><option value="">すべて</option>{yearOpts.map((y) => <option value={y}>{y}</option>)}</select>
+        </label>
+        <label class="field"><span class="label">削除年</span>
+          <select data-f="dy"><option value="">すべて</option>{delYearOpts.map((y) => <option value={y}>{y}</option>)}</select>
         </label>
         <label class="field"><span class="label">タグ</span>
           <select data-f="t"><option value="">すべて</option>{tagOpts.map((t) => <option value={t}>{t}</option>)}</select>
@@ -76,6 +80,7 @@ const cols = showProducer ? 6 : 5;
           data-p={producers.map((p) => p.id).join(' ')}
           data-v={JSON.stringify(song.data.vocals)}
           data-y={year(song.data.posted)}
+          data-dy={song.data.deleted ? year(song.data.deleted) : ''}
           data-t={JSON.stringify(song.data.tags)}
           data-q={`${song.data.title} ${song.data.reading} ${song.data.romaji ?? ''}`.toLowerCase()}
           data-posted={song.data.posted}
@@ -130,7 +135,7 @@ const cols = showProducer ? 6 : 5;
 
     // URL の ?status= ?p= ?v= ?y= ?t= ?q= から初期値を入れる（リンクで絞り込んだ状態を共有できる）
     const params = new URLSearchParams(location.search);
-    for (const k of ['q', 'p', 'v', 'y', 't']) {
+    for (const k of ['q', 'p', 'v', 'y', 'dy', 't']) {
       const el = root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`);
       const val = params.get(k);
       if (el && val) el.value = val;
@@ -139,7 +144,7 @@ const cols = showProducer ? 6 : 5;
 
     const apply = () => {
       const q = get('q').trim().toLowerCase();
-      const p = get('p'), v = get('v'), y = get('y'), t = get('t');
+      const p = get('p'), v = get('v'), y = get('y'), dy = get('dy'), t = get('t');
       let n = 0;
       for (const r of rows) {
         const d = r.dataset;
@@ -148,6 +153,7 @@ const cols = showProducer ? 6 : 5;
           (!p || d.p!.split(' ').includes(p)) &&
           (!v || JSON.parse(d.v!).includes(v)) &&
           (!y || d.y === y) &&
+          (!dy || d.dy === dy) &&
           (!t || JSON.parse(d.t!).includes(t)) &&
           (!q || d.q!.includes(q));
         r.hidden = !ok;

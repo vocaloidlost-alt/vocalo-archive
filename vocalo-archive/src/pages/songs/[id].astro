@@ -67,6 +67,15 @@ const lyrics = d.lyrics?.trim();
               <dd>{d.tags.map((t, i) => <>{i > 0 && '、'}<a href={`/tags/${encodeURIComponent(t)}/`}>{t}</a></>)}</dd>
             </div>
           )}
+          {d.related.map((r) => (
+            <div>
+              <dt>{r.type}</dt>
+              <dd>
+                {r.song ? <a href={`/songs/${r.song.id}/`}>{r.title}</a> : r.url ? <a href={r.url} rel="noopener">{r.title}</a> : r.title}
+                {r.author && <span>（{r.author}）</span>}
+              </dd>
+            </div>
+          ))}
           <div><dt>記録した日</dt><dd class="mono">{fmtDate(d.addedAt)}</dd></div>
         </dl>
       </div>

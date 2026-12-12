@@ -1,7 +1,7 @@
 import { defineCollection, reference } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
-import { STATUSES } from './lib/constants';
+import { STATUSES, RELATIONS } from './lib/constants';
 
 // 日付は "YYYY-MM-DD"。日まで分からなければ "YYYY-MM" や "YYYY" でもよい。
 // YAML でクォートを忘れて日付や数値として読まれても、文字列に直してから検証する。
@@ -39,6 +39,18 @@ const songs = defineCollection({
     reasonSource: z.string().optional(),
     reasonSourceUrl: z.url().optional(),
     tags: z.array(z.string()).default([]),
+    // 関連する曲（リメイク版・リメイク元・カバーの原曲）。song にこのアーカイブの曲IDを入れるとリンクになる
+    related: z
+      .array(
+        z.object({
+          type: z.enum(RELATIONS),
+          title: z.string(),
+          author: z.string().optional(),
+          url: z.url().optional(),
+          song: reference('songs').optional(),
+        }),
+      )
+      .default([]),
     // R2 上のファイル名（例: "songs/sample-01.mp3"）か、完全なURL
     audio: z.string().optional(),
     // public/ からのパス（例: "/images/songs/sample-01.webp"）
