@@ -1,0 +1,75 @@
+/*
+  デザインの基準
+  - 文字: Noto Sans JP（本文 17px / 行間 1.7）。14px 未満は使わない
+  - 余白: 8 の倍数（8 / 16 / 24 / 32 / 48 / 64 / 96）
+  - 色: 白・黒・黄色（強調）。リンクは青、訪問済みは紫
+  - フォーカス: 黒の縁取り＋黄色
+  参考: デジタル庁デザインシステム https://design.digital.go.jp/dads/
+*/
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --ink: #1a1a1c;
+  --mute: #4d4d4d;
+  --rule: #959595;
+  --soft: #f2f2f2;
+  --hi: #ffd43d;
+  --link: #0017c1;
+  --link-h: #00118f;
+  --visited: #5c10be;
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 48px; --s8: 64px; --s12: 96px;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: var(--s3); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 17px/1.7 'Noto Sans JP', sans-serif;
+  letter-spacing: 0.02em;
+  overflow-x: clip;
+  text-spacing-trim: trim-start;
+}
+a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+a:visited { color: var(--visited); }
+a:hover { color: var(--link-h); text-decoration-thickness: 3px; }
+:focus-visible { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }
+img { max-width: 100%; height: auto; display: block; }
+h1, h2, h3, p { margin: 0; }
+mark { background: linear-gradient(transparent 55%, var(--hi) 55%); color: inherit; }
+
+.wrap { max-width: 1136px; margin: 0 auto; padding-inline: clamp(16px, 4vw, 48px); }
+.label { font-size: 14px; line-height: 1.5; color: var(--mute); font-weight: 700; }
+.mono { font-family: 'Noto Sans Mono', monospace; letter-spacing: 0; }
+.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 大見出し（曲名・P名）。大きな文字の左の空きを詰めて、本文と頭をそろえる */
+.title-xl { font-weight: 900; margin-left: -0.04em; font-size: clamp(45px, 8vw, 64px); line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
+.title-l { font-size: 24px; line-height: 1.5; font-weight: 700; }
+.yomi { color: var(--mute); font-size: 16px; }
+.big-num { font-family: 'Noto Sans Mono', monospace; font-size: 32px; font-weight: 700; line-height: 1.5; letter-spacing: 0; }
+
+/* 12 カラム */
+.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--s4); row-gap: var(--s6); }
+.span-4 { grid-column: span 4; } .span-8 { grid-column: span 8; }
+@media (max-width: 800px) { .span-4, .span-8 { grid-column: 1 / -1; } }
+
+/* セクションの区切り */
+.section { margin-top: var(--s12); padding-top: var(--s4); border-top: 2px solid var(--ink); }
+.section-sm { margin-top: var(--s6); padding-top: var(--s4); border-top: 2px solid var(--ink); }
+
+/* ボタン・入力 */
+.btn { min-height: 48px; padding: 0 var(--s2); border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: 700 16px 'Noto Sans JP', sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s1); }
+.btn:hover { background: var(--soft); }
+.btn[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.field { display: grid; gap: var(--s1); }
+.field select, .field input { height: 48px; border: 1px solid #666; border-radius: 8px; padding: 0 var(--s2); font: 400 16px 'Noto Sans JP', sans-serif; background: #fff; color: var(--ink); }
+
+.prose p + p { margin-top: var(--s2); }
+.prose { max-width: 40em; }
+.prose a { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

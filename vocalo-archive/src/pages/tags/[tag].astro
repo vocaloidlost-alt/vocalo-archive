@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import SongTable from '../../components/SongTable.astro';
+import { loadAll, type SongRow } from '../../lib/data';
+
+export async function getStaticPaths() {
+  const { songs } = await loadAll();
+  const tags = [...new Set(songs.flatMap((r) => r.song.data.tags))];
+  return tags.map((tag) => ({ params: { tag }, props: { tag, rows: songs.filter((r) => r.song.data.tags.includes(tag)) } }));
+}
+
+interface Props { tag: string; rows: SongRow[] }
+const { tag, rows } = Astro.props;
+---
+<Base title={`タグ：${tag}`} current="tags">
+  <section class="wrap hero">
+    <div class="label"><a href="/tags/">タグ</a></div>
+    <h1 class="title-xl">{tag}</h1>
+  </section>
+  <section class="wrap section-sm">
+    <SongTable rows={rows} />
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+</style>

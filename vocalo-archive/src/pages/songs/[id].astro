@@ -1,0 +1,125 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Player from '../../components/Player.astro';
+import Status from '../../components/Status.astro';
+import Icon from '../../components/Icon.astro';
+import { loadAll, fmtDate, year, audioUrl, type SongRow } from '../../lib/data';
+
+export async function getStaticPaths() {
+  const { songs } = await loadAll();
+  return songs.map((row) => ({ params: { id: row.song.id }, props: { row, all: songs } }));
+}
+
+interface Props { row: SongRow; all: SongRow[] }
+const { row, all } = Astro.props;
+const { song, producers } = row;
+const d = song.data;
+const { Content } = await render(song);
+const src = audioUrl(d.audio);
+const pNames = producers.map((p) => p.data.name).join('、');
+const pIds = new Set(producers.map((p) => p.id));
+const others = all.filter((r) => r.song.id !== song.id && r.producers.some((p) => pIds.has(p.id)));
+const lyrics = d.lyrics?.trim();
+---
+<Base title={`${d.title}（${pNames}）`} description={`${pNames}の削除曲「${d.title}」の記録`} current="songs">
+  <article data-pagefind-body>
+    <section class="wrap hero">
+      <div class="by">
+        <span>{producers.map((p, i) => <>{i > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</span>
+        <span>{d.vocals.join('、')}</span>
+      </div>
+      <h1 class="title-xl" data-pagefind-meta="title">{d.title}</h1>
+      <div class="yomi">{d.reading}{d.romaji && <span> / {d.romaji}</span>}</div>
+    </section>
+
+    <section class="wrap cols section-sm">
+      <div class="span-4">
+        {d.image && <img class="thumb" src={d.image} alt="" width="640" height="360" loading="lazy" />}
+        <div class="dates">
+          <div><div class="label">投稿日</div><div class="big-num">{fmtDate(d.posted)}</div></div>
+          <div>
+            <div class="label">削除日</div>
+            <div class="big-num"><mark>{fmtDate(d.deleted)}</mark></div>
+            <Status status={d.status} />
+          </div>
+        </div>
+        <dl>
+          <div>
+            <dt>投稿先</dt>
+            <dd>
+              {d.originalUrl ? <a href={d.originalUrl} rel="noopener">{d.host}</a> : d.host}
+              {d.originalId && <span class="mono"> {d.originalId}</span>}
+            </dd>
+          </div>
+          <div>
+            <dt>削除理由</dt>
+            <dd>
+              {d.reason}
+              {d.reasonSource && (
+                <span class="src">出典：{d.reasonSourceUrl ? <a href={d.reasonSourceUrl} rel="noopener">{d.reasonSource}</a> : d.reasonSource}</span>
+              )}
+            </dd>
+          </div>
+          {d.tags.length > 0 && (
+            <div>
+              <dt>タグ</dt>
+              <dd>{d.tags.map((t, i) => <>{i > 0 && '、'}<a href={`/tags/${encodeURIComponent(t)}/`}>{t}</a></>)}</dd>
+            </div>
+          )}
+          <div><dt>記録した日</dt><dd class="mono">{fmtDate(d.addedAt)}</dd></div>
+        </dl>
+      </div>
+
+      <div class="span-8">
+        {src ? <Player src={src} title={d.title} artist={pNames} /> : (
+          <p class="noaudio"><Icon name="music" />音源は登録されていません</p>
+        )}
+        <div class="prose desc"><Content /></div>
+        {lyrics && (
+          <details>
+            <summary>歌詞<Icon name="chevron-down" /></summary>
+            <p class="lyr">{lyrics}</p>
+          </details>
+        )}
+      </div>
+    </section>
+  </article>
+
+  {others.length > 0 && (
+    <section class="wrap section">
+      <h2 class="title-l">{pNames}の削除曲</h2>
+      <ul class="others">
+        {others.map((r) => (
+          <li>
+            <a href={`/songs/${r.song.id}/`}>{r.song.data.title}</a>
+            <span class="label">{year(r.song.data.posted)}年投稿・{r.song.data.status}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-bottom: var(--s2); }
+  .thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: var(--s3); border: 1px solid var(--rule); }
+  .dates { display: grid; gap: var(--s3); }
+  dl { margin: var(--s4) 0 0; padding-top: var(--s3); border-top: 1px solid var(--rule); display: grid; gap: var(--s2); }
+  dt { font-size: 14px; font-weight: 700; color: var(--mute); line-height: 1.5; }
+  dd { margin: 0; font-size: 16px; }
+  .src { display: block; font-size: 14px; color: var(--mute); }
+  .noaudio { display: flex; align-items: center; gap: var(--s1); color: var(--mute); padding: var(--s3); border: 1px solid var(--rule); border-radius: 8px; }
+  .desc { margin-top: var(--s6); }
+  details { margin-top: var(--s6); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 20px; font-weight: 700; }
+  summary::-webkit-details-marker { display: none; }
+  summary :global(svg) { transition: transform 0.2s; }
+  details[open] summary :global(svg) { transform: rotate(180deg); }
+  .lyr { margin: 0 0 var(--s4); white-space: pre-line; line-height: 2; }
+  .others { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--s4); }
+  .others li { border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  .others a { font-size: 20px; font-weight: 700; line-height: 1.5; }
+  .others .label { display: block; font-weight: 400; }
+</style>

@@ -1,0 +1,29 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadAll } from '../../lib/data';
+
+const { songs } = await loadAll();
+const counts = new Map<string, number>();
+for (const r of songs) for (const t of r.song.data.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+const tags = [...counts].sort((a, b) => a[0].localeCompare(b[0], 'ja'));
+---
+<Base title="タグ一覧" current="tags">
+  <section class="wrap hero">
+    <h1 class="title-xl">タグ一覧</h1>
+  </section>
+  <section class="wrap section-sm">
+    {tags.length ? (
+      <ul class="tags">
+        {tags.map(([t, n]) => <li><a href={`/tags/${encodeURIComponent(t)}/`}>{t}</a><span class="label">{n}曲</span></li>)}
+      </ul>
+    ) : <p>まだタグがありません。</p>}
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+  .tags li { display: flex; align-items: baseline; gap: var(--s1); }
+  .tags a { font-size: 20px; font-weight: 700; }
+  .tags .label { font-weight: 400; }
+</style>

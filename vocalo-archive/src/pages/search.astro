@@ -1,0 +1,63 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+---
+<Base title="検索" current="search">
+  <section class="wrap hero">
+    <h1 class="title-xl">検索</h1>
+    <form class="bigsearch" action="/search/" method="get" role="search" data-form>
+      <label class="visually-hidden" for="q">サイト内検索</label>
+      <Icon name="search" />
+      <input id="q" type="search" name="q" placeholder="曲名・P名・歌詞で検索" />
+      <button class="btn go" type="submit">検索</button>
+    </form>
+  </section>
+  <section class="wrap section-sm">
+    <p class="label" aria-live="polite" data-status></p>
+    <ol class="results" data-results></ol>
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .bigsearch { margin-top: var(--s4); display: flex; align-items: center; gap: var(--s2); max-width: 720px; height: 64px; padding-left: var(--s3); border: 2px solid var(--ink); border-radius: 8px; color: var(--mute); }
+  .bigsearch:focus-within { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }
+  .bigsearch input { flex: 1; border: 0; outline: none; font: 400 17px 'Noto Sans JP', sans-serif; background: transparent; color: var(--ink); }
+  .go { height: 64px; border: 0; border-radius: 0 6px 6px 0; padding-inline: var(--s3); background: var(--ink); color: #fff; }
+  .results { list-style: none; margin: var(--s3) 0 0; padding: 0; }
+  .results :global(li) { border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  .results :global(a) { font-size: 20px; font-weight: 700; line-height: 1.5; }
+  .results :global(p) { margin-top: var(--s1); font-size: 16px; color: var(--mute); }
+</style>
+
+<script>
+  // Pagefind の索引は `npm run build` のときに作られる。`npm run dev` では検索できない
+  const input = document.querySelector<HTMLInputElement>('#q')!;
+  const status = document.querySelector<HTMLElement>('[data-status]')!;
+  const list = document.querySelector<HTMLOListElement>('[data-results]')!;
+  const q = new URLSearchParams(location.search).get('q')?.trim() ?? '';
+  input.value = q;
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+  async function run() {
+    if (!q) { status.textContent = 'キーワードを入力してください。'; return; }
+    status.textContent = '検索しています…';
+    let pagefind: any;
+    try {
+      const path = '/pagefind/pagefind.js';
+      pagefind = await import(/* @vite-ignore */ path);
+    } catch {
+      status.textContent = '検索の索引が見つかりません。npm run build のあと npm run preview で確認してください。';
+      return;
+    }
+    const search = await pagefind.search(q);
+    const data = await Promise.all(search.results.slice(0, 30).map((r: any) => r.data()));
+    status.textContent = `「${q}」の検索結果：${search.results.length}件`;
+    // excerpt は Pagefind が本文から作り、一致箇所だけを <mark> で囲んだもの
+    list.innerHTML = data
+      .map((d: any) => `<li><a href="${esc(d.url)}">${esc(d.meta?.title ?? d.url)}</a><p>${d.excerpt}</p></li>`)
+      .join('');
+  }
+  run();
+</script>

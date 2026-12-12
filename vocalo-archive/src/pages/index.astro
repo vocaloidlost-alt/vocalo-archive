@@ -1,0 +1,72 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Status from '../components/Status.astro';
+import { loadAll, songsOf, fmtDate } from '../lib/data';
+import { SITE_NAME, SITE_DESCRIPTION } from '../lib/constants';
+
+const { producers, songs } = await loadAll();
+const recent = [...songs].sort((a, b) => b.song.data.addedAt.localeCompare(a.song.data.addedAt)).slice(0, 6);
+---
+<Base>
+  <section class="wrap hero">
+    <h1 class="title-xl">{SITE_NAME}</h1>
+    <p class="lead">{SITE_DESCRIPTION}。現在 <b class="mono">{songs.length}</b> 曲・<b class="mono">{producers.length}</b> 人のPを記録しています。</p>
+    <form class="bigsearch" action="/search/" method="get" role="search">
+      <label class="visually-hidden" for="q">サイト内検索</label>
+      <Icon name="search" />
+      <input id="q" type="search" name="q" placeholder="曲名・P名・歌詞で検索" />
+      <button class="btn go" type="submit">検索</button>
+    </form>
+  </section>
+
+  <section class="wrap section">
+    <div class="head">
+      <h2 class="title-l">最近追加された曲</h2>
+      <a href="/songs/?sort=added" class="more">楽曲一覧へ<Icon name="arrow-right" size={20} /></a>
+    </div>
+    <ul class="recent">
+      {recent.map(({ song, producers: ps }) => (
+        <li>
+          <span class="label mono">{fmtDate(song.data.addedAt)} 追加</span>
+          <a class="t" href={`/songs/${song.id}/`}>{song.data.title}</a>
+          <span class="p">{ps.map((p) => p.data.name).join('、')}</span>
+          <Status status={song.data.status} />
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap section">
+    <div class="head">
+      <h2 class="title-l">P一覧</h2>
+      <a href="/p/" class="more">すべて見る<Icon name="arrow-right" size={20} /></a>
+    </div>
+    <ul class="plist">
+      {producers.map((p) => (
+        <li><a href={`/p/${p.id}/`}>{p.data.name}</a><span class="label">{songsOf(songs, p.id).length}曲</span></li>
+      ))}
+    </ul>
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .lead { margin-top: var(--s2); }
+  .bigsearch { margin-top: var(--s4); display: flex; align-items: center; gap: var(--s2); max-width: 720px; height: 64px; padding-left: var(--s3); border: 2px solid var(--ink); border-radius: 8px; color: var(--mute); }
+  .bigsearch:focus-within { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }
+  .bigsearch input { flex: 1; border: 0; outline: none; font: 400 17px 'Noto Sans JP', sans-serif; background: transparent; color: var(--ink); }
+  .go { height: 64px; border: 0; border-left: 2px solid var(--ink); border-radius: 0 6px 6px 0; padding-inline: var(--s3); background: var(--ink); color: #fff; }
+  .go:hover { background: #000; }
+  .head { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: baseline; justify-content: space-between; }
+  .more { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; min-height: 44px; }
+  .recent { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: var(--s4); }
+  .recent li { display: grid; gap: 0; border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  .recent .label { font-weight: 400; }
+  .recent .t { font-size: 24px; font-weight: 700; line-height: 1.5; }
+  .recent .p { font-size: 16px; margin-bottom: var(--s1); }
+  .plist { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+  .plist li { display: flex; align-items: baseline; gap: var(--s1); }
+  .plist a { font-size: 20px; font-weight: 700; }
+  .plist .label { font-weight: 400; }
+</style>

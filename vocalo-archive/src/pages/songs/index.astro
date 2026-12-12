@@ -1,0 +1,21 @@
+---
+import Base from '../../layouts/Base.astro';
+import SongTable from '../../components/SongTable.astro';
+import { loadAll } from '../../lib/data';
+
+const { songs } = await loadAll();
+---
+<Base title="楽曲一覧" current="songs">
+  <section class="wrap hero">
+    <h1 class="title-xl">楽曲一覧</h1>
+    <p class="lead">記録しているすべての削除曲です。状態・P・音源・投稿年・タグで絞り込めます。</p>
+  </section>
+  <section class="wrap section-sm">
+    <SongTable rows={songs} full />
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .lead { margin-top: var(--s1); color: var(--mute); }
+</style>

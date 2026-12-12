@@ -1,0 +1,13 @@
+---
+import Icon from './Icon.astro';
+import type { Status } from '../lib/constants';
+
+interface Props { status: Status; size?: number }
+const { status, size = 20 } = Astro.props;
+const icon = ({ 完全削除: 'ban', 非公開: 'eye-off', 再投稿あり: 'refresh' } as const)[status];
+---
+<span class="status"><Icon name={icon} size={size} />{status}</span>
+
+<style>
+  .status { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 700; font-size: 16px; line-height: 1.5; }
+</style>

@@ -1,0 +1,60 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import SongTable from '../../components/SongTable.astro';
+import Icon from '../../components/Icon.astro';
+import { loadAll, songsOf, year, type Producer, type SongRow } from '../../lib/data';
+
+export async function getStaticPaths() {
+  const { producers, songs } = await loadAll();
+  return producers.map((p) => ({ params: { id: p.id }, props: { p, rows: songsOf(songs, p.id) } }));
+}
+
+interface Props { p: Producer; rows: SongRow[] }
+const { p, rows } = Astro.props;
+const { Content } = await render(p);
+const years = rows.flatMap((r) => [r.song.data.posted, r.song.data.deleted].filter(Boolean) as string[]).map(year);
+const span = years.length ? `${years.sort()[0]}–${years.at(-1)}` : '—';
+---
+<Base title={p.data.name} description={`${p.data.name}の削除曲の記録`} current="p">
+  <article data-pagefind-body>
+    <section class="wrap hero">
+      <div class="label">ボカロP</div>
+      <h1 class="title-xl" data-pagefind-meta="title">{p.data.name}</h1>
+      <div class="yomi">{p.data.reading}{p.data.aliases.length > 0 && <span>（別名：{p.data.aliases.join('、')}）</span>}</div>
+    </section>
+
+    <section class="wrap cols section-sm">
+      <div class="span-4 facts">
+        <div><div class="label">記録した削除曲</div><div class="big-num"><mark>{rows.length}曲</mark></div></div>
+        <div><div class="label">投稿〜削除の期間</div><div class="big-num">{span}</div></div>
+      </div>
+      <div class="span-8">
+        <div class="label">プロフィール</div>
+        <div class="prose prof"><Content /></div>
+        {p.data.links.length > 0 && (
+          <ul class="links">
+            {p.data.links.map((l) => <li><a href={l.url} rel="noopener">{l.label}<Icon name="external" size={16} /></a></li>)}
+          </ul>
+        )}
+      </div>
+    </section>
+  </article>
+
+  <section class="wrap section">
+    <h2 class="title-l">削除曲一覧</h2>
+    <div class="table-wrap">
+      {rows.length ? <SongTable rows={rows} showProducer={false} /> : <p>まだ曲が登録されていません。</p>}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: var(--s8); }
+  .hero .title-xl { margin-top: var(--s1); }
+  .facts { display: grid; gap: var(--s3); align-content: start; }
+  .prof { margin-top: var(--s1); }
+  .links { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); font-size: 16px; }
+  .links a { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; }
+  .table-wrap { margin-top: var(--s3); }
+</style>
