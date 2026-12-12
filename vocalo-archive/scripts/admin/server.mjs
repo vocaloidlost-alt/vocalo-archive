@@ -13,6 +13,7 @@ const ROOT = join(ADMIN_DIR, '..', '..');
 const SONGS_DIR = join(ROOT, 'src/content/songs');
 const PRODUCERS_DIR = join(ROOT, 'src/content/producers');
 const IMG_DIR = join(ROOT, 'public/images/songs');
+const PICON_DIR = join(ROOT, 'public/images/producers');
 const PUBLIC_DIR = join(ADMIN_DIR, 'public');
 
 const R2_BUCKET = process.env.R2_BUCKET || '';
@@ -71,6 +72,7 @@ function loadProducers() {
   return listIds(PRODUCERS_DIR).map((id) => {
     const { data, body } = parseMd(readFileSync(join(PRODUCERS_DIR, `${id}.md`), 'utf8'));
     for (const k of ['activeFrom', 'activeTo']) if (data[k] !== undefined) data[k] = str(data[k]);
+    if (data.activity === '更新停止（告知なし）') data.activity = '更新停止';
     if (!ACTIVITIES.includes(data.activity)) data.activity = '不明';
     return { id, data, body };
   });
@@ -81,7 +83,7 @@ const clean = (v) => (typeof v === 'string' ? v.trim() : v);
 const isUrl = (v) => { try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; } };
 const padNo = (v) => (/^\d{1,3}$/.test(String(v ?? '').trim()) ? String(v).trim().padStart(3, '0') : null);
 
-function normalizeSong(input, producerIds, songIds) {
+function normalizeSong(input, producerIds, songIds, legacyId) {
   const e = [];
   const d = {};
   const s = (k) => clean(input[k] ?? '');
@@ -92,7 +94,9 @@ function normalizeSong(input, producerIds, songIds) {
   d.page = Boolean(input.page);
   if (d.page) {
     const no = padNo(input.no);
-    if (!no || no === '000') e.push('ページを公開するときは、番号（1〜999）を入力してください');
+    // 以前の形式で作ったページ（番号なし）は、番号を入れなければ今の URL のまま残す
+    if (!no && legacyId && !String(input.no ?? '').trim()) { /* 番号なしのまま */ }
+    else if (!no || no === '000') e.push('ページを公開するときは、番号（1〜999）を入力してください');
     else d.no = no;
   } else if (padNo(input.no)) d.no = padNo(input.no);
   opt('reading'); opt('romaji');
@@ -164,6 +168,8 @@ function normalizeProducer(input) {
   if (from) { if (!DATE_RE.test(from)) e.push('活動開始は YYYY または YYYY-MM で入力してください'); d.activeFrom = from; }
   if (to) { if (to !== '不明' && !DATE_RE.test(to)) e.push('活動終了は YYYY・YYYY-MM か「不明」で入力してください'); d.activeTo = to; }
   d.activity = ACTIVITIES.includes(input.activity) ? input.activity : '不明';
+  const icon = clean(input.icon ?? '');
+  if (icon) { if (!/^\/images\/producers\/[a-z0-9-]+\.[a-z]+$/.test(icon)) e.push('アイコン画像のパスが正しくありません'); d.icon = icon; }
   d.links = (Array.isArray(input.links) ? input.links : [])
     .map((l) => {
       const o = { label: clean(l.label ?? ''), url: clean(l.url ?? '') };
@@ -214,12 +220,16 @@ function saveSong({ prevId, data, body }) {
   const songIds = songs.map((s) => s.id);
   if (prevId && !songIds.includes(prevId)) return { status: 404, errors: ['編集中の曲が見つかりません。画面を読み込み直してください'] };
 
-  const { data: d, errors } = normalizeSong(data || {}, listIds(PRODUCERS_DIR), songIds.filter((x) => x !== prevId));
+  const prev = prevId ? songs.find((s) => s.id === prevId) : null;
+  const legacy = prev && prev.data.page && !prev.data.no && !prevId.includes('-draft-');
+  const { data: d, errors } = normalizeSong(data || {}, listIds(PRODUCERS_DIR), songIds.filter((x) => x !== prevId), legacy);
   if (errors.length) return { status: 400, errors };
 
   const p0 = d.producers[0];
   let id;
-  if (d.page) {
+  if (d.page && !d.no) {
+    id = prevId; // 以前の形式のページ
+  } else if (d.page) {
     id = `${p0}-${d.no}`;
     if (id !== prevId && songIds.includes(id)) {
       const other = songs.find((s) => s.id === id);
@@ -279,6 +289,12 @@ function saveProducer({ id, prevId, data, body }) {
   const { data: d, errors } = normalizeProducer(data || {});
   if (errors.length) return { status: 400, errors };
   if (prevId && prevId !== id) {
+    // アイコン画像のファイル名も ID に合わせる
+    if (d.icon?.startsWith(`/images/producers/${prevId}.`)) {
+      const ext = extname(d.icon);
+      const from = join(PICON_DIR, `${prevId}${ext}`);
+      if (existsSync(from)) { renameSync(from, join(PICON_DIR, `${id}${ext}`)); d.icon = `/images/producers/${id}${ext}`; }
+    }
     unlinkSync(join(PRODUCERS_DIR, `${prevId}.md`));
     // 曲側の指定を書き換え、ページのある曲はファイル名（URL）も新しい ID に合わせる
     let songs = loadSongs();
@@ -311,7 +327,12 @@ function deleteProducer(id) {
   if (!existsSync(file)) return { status: 404, errors: ['ボカロP が見つかりません'] };
   const used = loadSongs().filter((s) => (s.data.producers || []).includes(id));
   if (used.length) return { status: 409, errors: [`このボカロP の曲が ${used.length} 曲あるため削除できません（${used.slice(0, 5).map((s) => s.data.title).join('、')}${used.length > 5 ? ' ほか' : ''}）。先に曲を削除するか、別のボカロP に付け替えてください`] };
+  const { data } = parseMd(readFileSync(file, 'utf8'));
   unlinkSync(file);
+  if (typeof data.icon === 'string' && data.icon.startsWith('/images/producers/')) {
+    const img = join(ROOT, 'public', data.icon);
+    if (existsSync(img)) unlinkSync(img);
+  }
   return { status: 200 };
 }
 
@@ -374,6 +395,15 @@ async function uploadImage(id, ext, buf) {
   for (const e of IMAGE_EXT) { const f = join(IMG_DIR, `${id}${e}`); if (existsSync(f)) unlinkSync(f); }
   writeFileSync(join(IMG_DIR, `${id}${ext}`), buf);
   return { status: 200, path: `/images/songs/${id}${ext}` };
+}
+
+async function uploadProducerIcon(id, ext, buf) {
+  if (!ID_RE.test(id)) return { status: 400, errors: ['ボカロP の ID を先に入力してください（半角英小文字・数字・ハイフン）'] };
+  if (!IMAGE_EXT.includes(ext)) return { status: 400, errors: [`画像は ${IMAGE_EXT.join(' ')} のどれかにしてください`] };
+  mkdirSync(PICON_DIR, { recursive: true });
+  for (const e of IMAGE_EXT) { const f = join(PICON_DIR, `${id}${e}`); if (existsSync(f)) unlinkSync(f); }
+  writeFileSync(join(PICON_DIR, `${id}${ext}`), buf);
+  return { status: 200, path: `/images/producers/${id}${ext}` };
 }
 
 async function uploadAudio(id, ext, buf) {
@@ -442,6 +472,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'DELETE' && path.startsWith('/api/producer/')) return reply(res, deleteProducer(path.slice(14)));
     if (req.method === 'POST' && path === '/api/upload/image') {
       return reply(res, await uploadImage(url.searchParams.get('id') || '', (url.searchParams.get('ext') || '').toLowerCase(), await readBody(req, 20e6)));
+    }
+    if (req.method === 'POST' && path === '/api/upload/picon') {
+      return reply(res, await uploadProducerIcon(url.searchParams.get('id') || '', (url.searchParams.get('ext') || '').toLowerCase(), await readBody(req, 20e6)));
     }
     if (req.method === 'POST' && path === '/api/upload/audio') {
       return reply(res, await uploadAudio(url.searchParams.get('id') || '', (url.searchParams.get('ext') || '').toLowerCase(), await readBody(req, 300e6)));

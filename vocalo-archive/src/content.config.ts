@@ -22,7 +22,10 @@ const producers = defineCollection({
     // 活動期間。activeTo は空なら活動中、分からなければ "不明"
     activeFrom: optDate,
     activeTo: z.preprocess((v) => (v === '' || v === null ? undefined : toStr(v)), z.union([z.literal('不明'), date]).optional()),
-    activity: z.enum(ACTIVITIES).default('不明'),
+    // 以前の「更新停止（告知なし）」は「更新停止」として扱う
+    activity: z.preprocess((v) => (v === '更新停止（告知なし）' ? '更新停止' : v), z.enum(ACTIVITIES).default('不明')),
+    // アイコン画像（正方形）。public/ からのパス（例: "/images/producers/sample-p.webp"）
+    icon: z.string().optional(),
     links: z
       .array(
         z.object({

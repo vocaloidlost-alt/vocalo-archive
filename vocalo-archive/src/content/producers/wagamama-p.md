@@ -4,7 +4,8 @@ reading: "わがままぴー"
 aliases: []
 activeFrom: "2009"
 activeTo: "2014"
-activity: "更新停止（告知なし）"
+activity: "更新停止"
+icon: "/images/producers/wagamama-p.jpg"
 links:
   - label: "ニコニコ"
     url: "https://www.nicovideo.jp/user/1812330"

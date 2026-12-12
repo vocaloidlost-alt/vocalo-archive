@@ -145,6 +145,21 @@ const field = (label, inner, { req = false, hint = '' } = {}) =>
 const text = (name, value, attrs = '') => `<input type="text" name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
 
 function markDirty() { dirty = true; }
+
+/** ファイル選択欄にドラッグ＆ドロップを付ける。落とした画像を input に入れて change を発生させる */
+function attachDrop(drop, input, onReject) {
+  ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/'));
+    if (!file) { onReject?.(); return; }
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- ダイアログ ----------
@@ -381,8 +396,15 @@ function viewSongForm(v, id, presetP) {
           <input type="hidden" name="audio" value="${esc(d.audio ?? '')}">
         </div>
         <div class="field"><span class="label">サムネイル画像</span>
-          ${d.image ? `<div class="current-file"><img src="${esc(d.image)}" alt=""><label class="choice"><input type="checkbox" name="image-remove"><span>画像を外す</span></label></div>` : ''}
-          <input type="file" name="image-file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*">
+          <div class="current-file">
+            <img id="image-preview" src="${esc(d.image ?? '')}" alt="" ${d.image ? '' : 'hidden'}>
+            ${d.image ? '<label class="choice"><input type="checkbox" name="image-remove"><span>画像を外す</span></label>' : ''}
+          </div>
+          <div class="drop" id="image-drop">
+            <span>ここに画像をドラッグ＆ドロップ、または</span>
+            <input type="file" name="image-file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*" aria-label="サムネイル画像を選ぶ">
+          </div>
+          <span class="hint" id="image-hint">楽曲ページでは 16:9 で表示します。保存するとアップロードされます。</span>
           <input type="hidden" name="image" value="${esc(d.image ?? '')}">
         </div>
       </fieldset>
@@ -409,6 +431,7 @@ function viewSongForm(v, id, presetP) {
   const firstP = () => $$('[name="producer"]:checked', f).map((i) => i.value)[0];
   function updateNo() {
     const on = f.elements.page.checked;
+    f.elements.no.closest('.field').querySelector('.req')?.toggleAttribute('hidden', Boolean(song && song.data.page && !song.data.no && !song.id.includes('-draft-')));
     $('#no-box').hidden = !on;
     $('#page-note').textContent = on ? '' : 'チェックを入れるまで、この曲は一覧に曲名だけが表示されます。';
     if (!on) return;
@@ -417,8 +440,9 @@ function viewSongForm(v, id, presetP) {
     const { used, next } = usedNumbers(pid, song?.id);
     const raw = f.elements.no.value.trim();
     const no = /^\d{1,3}$/.test(raw) ? raw.padStart(3, '0') : '';
+    const legacy = song && song.data.page && !song.data.no && !song.id.includes('-draft-');
     const clash = no && used.includes(no);
-    $('#no-hint').innerHTML = `${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　次の候補：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
+    $('#no-hint').innerHTML = `${!no && legacy ? `以前の形式で作ったページです。番号を入れなければ、URL は今の <span class="mono">/songs/${esc(song.id)}/</span> のままです。番号を入れると <span class="mono">/songs/${esc(pid)}-番号/</span> に変わります。<br>` : ''}${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　次の候補：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
     $('#use-next').addEventListener('click', () => { f.elements.no.value = String(Number(next)); markDirty(); updateNo(); });
   }
   updateNo();
@@ -475,6 +499,17 @@ function viewSongForm(v, id, presetP) {
     box.innerHTML = hits.length ? `<h2>${icon('alert')}重複していないか確認してください</h2><ul>${hits.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : '';
   }
   checkDups();
+
+  attachDrop($('#image-drop'), f.elements['image-file'], () => { $('#image-hint').innerHTML = '<b style="color:#ce0000">画像ファイルをドロップしてください。</b>'; });
+  f.elements['image-file'].addEventListener('change', () => {
+    const file = f.elements['image-file'].files[0];
+    if (!file) return;
+    markDirty();
+    const pv = $('#image-preview');
+    pv.src = URL.createObjectURL(file);
+    pv.hidden = false;
+    $('#image-hint').textContent = `「${file.name}」を選びました。保存するとアップロードされます。`;
+  });
 
   const addRow = (box, html) => { $(box).insertAdjacentHTML('beforeend', html); markDirty(); $(`${box} > :last-child input, ${box} > :last-child select`)?.focus(); };
   $('#add-rel').addEventListener('click', () => addRow('#related', relatedRow({}, song?.id)));
@@ -705,6 +740,20 @@ function viewProducerForm(v, id) {
         ${field('ID（URLになる部分）', text('id', p?.id ?? '', 'class="mono-in" autocomplete="off" spellcheck="false"'), { req: true, hint: p && songs.length ? `変更すると、曲側の指定と、ページを公開した曲のURL（${esc(p.id)}-001 など）も書き換えます。` : '読みから自動で作ります。' })}
         <div class="field"><span class="label">別名</span>${multi('aliases', d.aliases || [], '', '入力して Enter')}</div>
       </fieldset>
+      <fieldset class="fs"><legend>アイコン</legend>
+        <div class="field"><span class="label">アイコン画像（正方形）</span>
+          <div class="current-file">
+            <img id="icon-preview" class="picon" src="${esc(d.icon ?? '')}" alt="" ${d.icon ? '' : 'hidden'}>
+            ${d.icon ? '<label class="choice"><input type="checkbox" name="icon-remove"><span>アイコンを外す</span></label>' : ''}
+          </div>
+          <div class="drop" id="icon-drop">
+            <span>ここに画像をドラッグ＆ドロップ、または</span>
+            <input type="file" name="icon-file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*" aria-label="アイコン画像を選ぶ">
+          </div>
+          <span class="hint" id="icon-hint">ボカロPのページで、名前の右に表示します。正方形でない画像は、中央を正方形に切り抜いて表示します。</span>
+          <input type="hidden" name="icon" value="${esc(d.icon ?? '')}">
+        </div>
+      </fieldset>
       <fieldset class="fs"><legend>活動</legend>
         <div class="grid2">
           ${field('活動開始', text('activeFrom', d.activeFrom, 'class="mono-in" placeholder="2009 または 2009-04"'))}
@@ -712,7 +761,7 @@ function viewProducerForm(v, id) {
         </div>
         <div class="field"><span class="label">活動状況</span>
           <div class="choices" role="radiogroup">${D.activities.map((a) => `<label class="choice"><input type="radio" name="activity" value="${esc(a)}" ${(d.activity || '不明') === a ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div>
-          <span class="hint">「引退」「活動休止」は本人が告知した場合だけ。告知がなく更新が止まっているときは「更新停止（告知なし）」。</span>
+          <span class="hint">「引退」「活動休止」は本人が告知した場合だけ。告知がなく更新が止まっているときは「更新停止」。</span>
         </div>
       </fieldset>
       <fieldset class="fs"><legend>プロフィール</legend>
@@ -760,7 +809,26 @@ function viewProducerForm(v, id) {
     }
     if (n === 'l-label') delete e.target.dataset.auto;
   });
-  f.addEventListener('change', (e) => { if (['activity', 'l-kind', 'l-state'].includes(e.target.name)) markDirty(); });
+  f.addEventListener('change', (e) => {
+    if (['activity', 'l-kind', 'l-state', 'icon-remove'].includes(e.target.name)) markDirty();
+    if (e.target.name === 'icon-file') {
+      markDirty();
+      const file = e.target.files[0];
+      const pv = $('#icon-preview');
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        pv.src = url; pv.hidden = false;
+        const square = Math.abs(im.naturalWidth - im.naturalHeight) <= 2;
+        $('#icon-hint').innerHTML = square ? `正方形の画像です（${im.naturalWidth}×${im.naturalHeight}）。保存するとアップロードされます。`
+          : `<b style="color:#a58000">正方形ではありません（${im.naturalWidth}×${im.naturalHeight}）。</b>サイトでは、プレビューのように中央を正方形に切り抜いて表示します。`;
+      };
+      im.src = url;
+    }
+  });
+  // アイコン画像のドラッグ＆ドロップ
+  attachDrop($('#icon-drop'), f.elements['icon-file'], () => { $('#icon-hint').innerHTML = '<b style="color:#ce0000">画像ファイルをドロップしてください。</b>'; });
   $('#add-link').addEventListener('click', () => { $('#links').insertAdjacentHTML('beforeend', linkRow()); markDirty(); $('#links > :last-child input').focus(); });
   $('#links').addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('[data-link]').remove(); markDirty(); } });
   $('#del')?.addEventListener('click', async () => {
@@ -773,12 +841,19 @@ function viewProducerForm(v, id) {
     const body = f.elements.body.value;
     if (body.includes('〇〇') && !(await confirmDialog('プロフィールに「〇〇」が残っています', 'ひな形の「〇〇」の部分が書き換えられていません。このまま保存しますか？', 'このまま保存する'))) return;
     const data = {
+      icon: f.elements['icon-remove']?.checked ? '' : f.elements.icon.value,
       name: f.elements.name.value, reading: f.elements.reading.value, aliases: multiValues(f, 'aliases'),
       activeFrom: f.elements.activeFrom.value, activeTo: f.elements.activeTo.value,
       activity: $('[name="activity"]:checked', f)?.value ?? '不明',
       links: $$('[data-link]', f).map((r) => ({ label: $('[name="l-label"]', r).value, url: $('[name="l-url"]', r).value, kind: $('[name="l-kind"]', r).value, state: $('[name="l-state"]', r).value })),
     };
     try {
+      const iconFile = f.elements['icon-file'].files[0];
+      if (iconFile) {
+        const ext = '.' + iconFile.name.split('.').pop().toLowerCase();
+        const r = await api('POST', `/api/upload/picon?id=${encodeURIComponent(f.elements.id.value.trim())}&ext=${encodeURIComponent(ext)}`, undefined, iconFile);
+        data.icon = r.path;
+      }
       const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: p?.id ?? null, data, body });
       dirty = false; await load(); toast('保存しました'); skipGuard = true;
       if (location.hash === `#producer/${encodeURIComponent(res.id)}`) route(); else location.hash = `#producer/${encodeURIComponent(res.id)}`;

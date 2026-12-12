@@ -1,5 +1,5 @@
 ---
-// ボカロPのリンク。アカウントと関連情報に分け、使えないアカウントは取り消し線で表示する
+// ボカロPのリンク。アカウントと関連情報に分け、もう使えないアカウントは取り消し線と状態で区別する（リンクは押せる）
 import Icon from './Icon.astro';
 import { DEAD_STATES, type LinkState } from '../lib/constants';
 import { linkKind, type Producer } from '../lib/data';
@@ -22,7 +22,7 @@ const stIcon = (s: LinkState) => (s === '凍結' ? 'lock' : s === '非公開' ? 
             <li>
               {DEAD_STATES.includes(l.state) ? (
                 <>
-                  <span class="dead">{l.label}</span>
+                  <a href={l.url} rel="noopener" class="dead" aria-label={`${l.label}（${l.state}）`}>{l.label}<Icon name="external" size={16} /></a>
                   <span class="st off"><Icon name={stIcon(l.state)} size={16} />{l.state}</span>
                 </>
               ) : (
@@ -45,7 +45,8 @@ const stIcon = (s: LinkState) => (s === '凍結' ? 'lock' : s === '非公開' ? 
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s2); min-height: 56px; padding-block: var(--s1); border-bottom: 1px solid var(--rule); }
   a { display: inline-flex; align-items: center; gap: var(--s1); font-size: 17px; }
-  .dead { color: #767676; text-decoration: line-through; text-decoration-thickness: 2px; font-size: 17px; }
+  a.dead, a.dead:visited { color: #767676; text-decoration: line-through; text-decoration-thickness: 2px; }
+  a.dead:hover { color: var(--ink); }
   .st { display: inline-flex; align-items: center; gap: var(--s1); font-size: 14px; font-weight: 700; padding: 2px var(--s1); border: 1px solid currentColor; border-radius: 8px; color: var(--ink); }
   .st.off { color: #767676; }
 </style>

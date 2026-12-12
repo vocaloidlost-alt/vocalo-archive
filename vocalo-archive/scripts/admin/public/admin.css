@@ -128,3 +128,9 @@ pre.log { background: var(--soft); border-radius: 8px; padding: var(--s2); font-
 .dig i { width: 12px; height: 12px; border: 1px solid var(--ink); display: inline-block; flex: none; }
 .chip.muted { color: var(--mute); border-style: dashed; }
 #no-box[hidden] { display: none; }
+.picon { width: 160px; height: 160px; object-fit: cover; border: 1px solid var(--ink); }
+.picon[hidden] { display: none; }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-height: 96px; padding: var(--s2) var(--s3); border: 2px dashed var(--rule); border-radius: 8px; }
+.drop.over { border-color: var(--ink); background: #fffbe8; }
+.drop span { color: var(--mute); font-size: 16px; }
+#image-preview[hidden] { display: none; }

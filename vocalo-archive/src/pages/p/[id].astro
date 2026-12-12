@@ -20,9 +20,14 @@ const span = activeSpan(p, rows);
 <Base title={p.data.name} description={`${p.data.name}の削除された楽曲の記録`} current="p">
   <article data-pagefind-body>
     <section class="wrap hero">
-      <div class="label">ボカロP</div>
-      <h1 class="title-xl" data-pagefind-meta="title">{p.data.name}</h1>
-      <div class="yomi">{p.data.reading}{p.data.aliases.length > 0 && <span>（別名：{p.data.aliases.join('、')}）</span>}</div>
+      <div class="hb">
+        <div class="nm">
+          <div class="label">ボカロP</div>
+          <h1 class="title-xl" data-pagefind-meta="title">{p.data.name}</h1>
+          <div class="yomi">{p.data.reading}{p.data.aliases.length > 0 && <span>（別名：{p.data.aliases.join('、')}）</span>}</div>
+        </div>
+        {p.data.icon && <img class="av" src={p.data.icon} alt={`${p.data.name}のアイコン`} width="200" height="200" data-pagefind-meta="image[src]" />}
+      </div>
     </section>
 
     <div class="wrap">
@@ -62,6 +67,10 @@ const span = activeSpan(p, rows);
 <style>
   .hero { padding-top: var(--s8); }
   .hero .title-xl { margin-top: var(--s1); }
+  .hb { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); justify-content: space-between; align-items: flex-end; }
+  .nm { flex: 1 1 320px; min-width: 0; }
+  .av { width: 200px; height: 200px; aspect-ratio: 1 / 1; object-fit: cover; border: 1px solid var(--ink); flex: none; }
+  @media (max-width: 640px) { .av { order: -1; width: 160px; height: 160px; } }
   .facts { display: grid; gap: var(--s3); align-content: start; }
   .prof { margin-top: var(--s3); }
   .prof :global(strong) { display: block; margin-top: var(--s4); font-size: 20px; }

@@ -11,7 +11,7 @@ export type Status = (typeof STATUSES)[number];
 export const STATUS_COLORS: Record<Status, string> = { 未発掘: '#ffffff', 一部発掘: '#ffd43d', 映像発掘: '#9a9a9a', 音源発掘: '#5e5e5e', 発掘済み: '#1a1a1c' };
 
 // ボカロPの活動状況
-export const ACTIVITIES = ['活動中', '活動休止', '引退', '更新停止（告知なし）', '不明'] as const;
+export const ACTIVITIES = ['活動中', '活動休止', '引退', '更新停止', '不明'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 // リンクの種類と状態
