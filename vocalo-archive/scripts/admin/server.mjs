@@ -74,6 +74,7 @@ function loadProducers() {
     const { data, body } = parseMd(readFileSync(join(PRODUCERS_DIR, `${id}.md`), 'utf8'));
     for (const k of ['activeFrom', 'activeTo']) if (data[k] !== undefined) data[k] = str(data[k]);
     if (data.activity === '更新停止（告知なし）') data.activity = '更新停止';
+    if (Array.isArray(data.links)) for (const l of data.links) if (l && l.kind === '関連情報') l.kind = '関連リンク';
     if (!ACTIVITIES.includes(data.activity)) data.activity = '不明';
     return { id, data, body };
   });
@@ -110,9 +111,6 @@ function normalizeSong(input, producerIds, songIds, legacyId) {
   d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('発掘状況を選んでください');
   opt('host'); opt('originalId');
   if (s('originalUrl')) { d.originalUrl = s('originalUrl'); if (!isUrl(d.originalUrl)) e.push('元のURLの形式が正しくありません'); }
-  d.reason = s('reason') || '不明';
-  opt('reasonSource');
-  if (s('reasonSourceUrl')) { d.reasonSourceUrl = s('reasonSourceUrl'); if (!isUrl(d.reasonSourceUrl)) e.push('出典のURLの形式が正しくありません'); }
 
   const sources = (Array.isArray(input.sources) ? input.sources : [])
     .map((x) => { const o = { label: clean(x.label ?? '') }; if (clean(x.url)) o.url = clean(x.url); return o; })
@@ -148,7 +146,14 @@ function normalizeSong(input, producerIds, songIds, legacyId) {
   if (tags.size) d.tags = [...tags];
   if (related.length) d.related = related;
 
+  const links = (Array.isArray(input.links) ? input.links : [])
+    .map((l) => ({ label: clean(l.label ?? ''), url: clean(l.url ?? '') }))
+    .filter((l) => l.label || l.url);
+  for (const l of links) { if (!l.label) e.push('関連リンクのラベルを入力してください'); if (!isUrl(l.url)) e.push(`関連リンク「${l.label}」のURLの形式が正しくありません`); }
+  if (links.length) d.links = links;
+
   opt('audio'); opt('image');
+  if (d.image && input.imageRatio === '4:3') d.imageRatio = '4:3';
   if (String(input.vocadb ?? '').trim()) {
     const v = Number(String(input.vocadb).trim());
     if (Number.isInteger(v) && v > 0) d.vocadb = v; else e.push('VocaDB の曲 ID が正しくありません');
@@ -156,7 +161,6 @@ function normalizeSong(input, producerIds, songIds, legacyId) {
   d.addedAt = s('addedAt') || today();
   if (!DATE_RE.test(d.addedAt)) e.push('記録した日の形式が正しくありません');
   if (s('publishedAt')) d.publishedAt = s('publishedAt');
-  if (d.page && !d.publishedAt) d.publishedAt = today();
   const lyrics = (input.lyrics ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
   if (lyrics.trim()) d.lyrics = lyrics;
   return { data: d, errors: e };
@@ -178,7 +182,8 @@ function normalizeProducer(input) {
   d.links = (Array.isArray(input.links) ? input.links : [])
     .map((l) => {
       const o = { label: clean(l.label ?? ''), url: clean(l.url ?? '') };
-      if (LINK_KINDS.includes(l.kind)) o.kind = l.kind;
+      const kind = l.kind === '関連情報' ? '関連リンク' : l.kind;
+      if (LINK_KINDS.includes(kind)) o.kind = kind;
       o.state = LINK_STATES.includes(l.state) ? l.state : '利用可能';
       return o;
     })
@@ -229,6 +234,9 @@ function saveSong({ prevId, data, body }) {
   const legacy = prev && prev.data.page && !prev.data.no && !prevId.includes('-draft-');
   const { data: d, errors } = normalizeSong(data || {}, listIds(PRODUCERS_DIR), songIds.filter((x) => x !== prevId), legacy);
   if (errors.length) return { status: 400, errors };
+
+  // ページを公開した日：今回はじめて公開するなら今日、以前からページがある曲なら記録した日
+  if (d.page && !d.publishedAt) d.publishedAt = prev?.data.page ? (prev.data.addedAt || today()) : today();
 
   const p0 = d.producers[0];
   let id;

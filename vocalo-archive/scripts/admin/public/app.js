@@ -1,7 +1,7 @@
 // 管理画面のクライアント。データは server.mjs の /api/* から読み書きする
 
 // ---------- 設定 ----------
-const TAG_PRESETS = { 作品の位置づけ: ['デビュー作', 'リメイク元', 'リメイク版', 'カバー'] };
+const TAG_PRESETS = { 作品の位置づけ: ['オリジナル曲', 'デビュー作', 'リメイク元', 'リメイク版', 'カバー'] };
 const VOCAL_PRESETS = ['初音ミク', '鏡音リン', '鏡音レン', '巡音ルカ', 'MEIKO', 'KAITO', 'GUMI', 'IA', '結月ゆかり', '重音テト', 'v flower', '可不', '歌愛ユキ', 'Fukase'];
 const HOST_PRESETS = ['ニコニコ動画', 'YouTube', 'piapro', 'SoundCloud', 'bilibili', 'X'];
 const RELATION_LABEL = { リメイク版: 'この曲のリメイク版', リメイク元: 'この曲のリメイク元', 原曲: 'この曲がカバーした原曲' };
@@ -296,6 +296,7 @@ const pairRow = (kind, a = {}, labels) => `<div class="row-card" data-${kind}><d
   ${field(labels[0], text(`${kind}-label`, a.label, `placeholder="${esc(labels[2] || '')}"`))}
   ${field(labels[1], `<input type="url" name="${kind}-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この行を外す">${icon('trash')}</button></div></div>`;
+const songLinkRow = (a) => pairRow('slink', a, ['ラベル', 'URL', '初音ミクwiki など']);
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
@@ -309,7 +310,7 @@ function usedNumbers(pid, selfId) {
 function viewSongForm(v, id, presetP) {
   const song = id ? sById(id) : null;
   if (id && !song) { v.innerHTML = `<p>曲「${esc(id)}」が見つかりません。</p><p><a href="#songs">曲の一覧へ</a></p>`; return; }
-  const d = song?.data ?? { producers: presetP ? [presetP] : [], vocals: [], tags: [], related: [], sources: [], videos: [], status: '未発掘', reason: '不明', addedAt: D.today, page: false };
+  const d = song?.data ?? { producers: presetP ? [presetP] : [], vocals: [], tags: [], related: [], sources: [], videos: [], status: '未発掘', addedAt: D.today, page: false };
   const body = song ? song.body : '';
   const vocalOpts = [...new Set([...VOCAL_PRESETS, ...D.songs.flatMap((s) => s.data.vocals || [])])];
   const backTo = d.producers?.[0] && pById(d.producers[0]) ? `#producer/${encodeURIComponent(d.producers[0])}` : '#songs';
@@ -371,11 +372,6 @@ function viewSongForm(v, id, presetP) {
           ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { hint: '分からなければ空欄。2011-04 や 2011 でも可。' })}
           ${field('削除日', text('deleted', d.deleted, 'class="mono-in" placeholder="2016-09-30"'), { hint: '分かる場合だけ。' })}
         </div>
-        ${field('削除理由', text('reason', d.reason), { hint: '本人や公式が発表した内容だけを書きます。分からなければ「不明」。' })}
-        <div class="grid2">
-          ${field('削除理由の出典', text('reasonSource', d.reasonSource, 'placeholder="本人の告知（2016.09.30）"'))}
-          ${field('出典のURL', `<input type="url" name="reasonSourceUrl" value="${esc(d.reasonSourceUrl ?? '')}" placeholder="https://">`)}
-        </div>
       </fieldset>
 
       <fieldset class="fs"><legend>発掘元と映像</legend>
@@ -384,6 +380,12 @@ function viewSongForm(v, id, presetP) {
         <div><button type="button" class="btn btn-sm" id="add-src">${icon('plus', 16)}発掘元を追加</button></div>
         <div class="rows" id="videos">${(d.videos || []).map(videoRow).join('')}</div>
         <div><button type="button" class="btn btn-sm" id="add-vid">${icon('plus', 16)}映像のリンクを追加</button></div>
+      </fieldset>
+
+      <fieldset class="fs"><legend>関連リンク</legend>
+        <p class="hint" style="color:var(--mute);font-size:14px">初音ミクwiki・ニコニコ大百科などへのリンクです。URLを貼るとラベルを自動で入れます。VocaDB から読み込んだ曲は、VocaDB のリンクが自動で先頭に表示されます。</p>
+        <div class="rows" id="slinks">${(d.links || []).map(songLinkRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-slink">${icon('plus', 16)}関連リンクを追加</button></div>
       </fieldset>
 
       <fieldset class="fs"><legend>タグ</legend>
@@ -414,7 +416,9 @@ function viewSongForm(v, id, presetP) {
             <span>ここに画像をドラッグ＆ドロップ、または</span>
             <input type="file" name="image-file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*" aria-label="サムネイル画像を選ぶ">
           </div>
-          <span class="hint" id="image-hint">楽曲ページでは 16:9 で表示します。保存するとアップロードされます。</span>
+          <span class="hint" id="image-hint">保存するとアップロードされます。</span>
+          <div class="choices" role="radiogroup" aria-label="サムネイルの比率">${['16:9', '4:3'].map((r) => `<label class="choice"><input type="radio" name="imageRatio" value="${r}" ${(d.imageRatio || '16:9') === r ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div>
+          <span class="hint">楽曲ページでは、選んだ比率で表示します（画像の比率が違うときは中央を切り抜きます）。画像を選ぶと、近いほうを自動で選びます。</span>
           <input type="hidden" name="image" value="${esc(d.image ?? '')}">
         </div>
       </fieldset>
@@ -475,6 +479,13 @@ function viewSongForm(v, id, presetP) {
         if (!f.elements.host.value) f.elements.host.value = 'ニコニコ動画';
       }
     }
+    if (n === 'slink-url') {
+      const row = e.target.closest('[data-slink]');
+      const g = guessLink(e.target.value);
+      const lab = $('[name="slink-label"]', row);
+      if (g && (!lab.value || lab.dataset.auto)) { lab.value = g.label; lab.dataset.auto = '1'; }
+    }
+    if (n === 'slink-label') delete e.target.dataset.auto;
     if (n === 'r-song') {
       const row = e.target.closest('[data-related]');
       const s = sById(e.target.value);
@@ -544,6 +555,7 @@ function viewSongForm(v, id, presetP) {
       ['host', '投稿先', v.host, cur('host')],
       ['originalId', '元の動画ID', v.originalId, cur('originalId'), v.pvDisabled ? 'VocaDB では「この動画は見られない」とされています' : ''],
       ['originalUrl', '元のURL', v.originalUrl, cur('originalUrl')],
+      ['tag-original', 'タグ', v.songType === 'Original' && !$$('[name="tag"]:checked', f).some((i) => i.value === 'オリジナル曲') ? 'オリジナル曲' : '', ''],
       ['related', `関連する曲（${relType}）`, v.original ? `${v.original.title || `VocaDB ${v.original.vocadb}`}${v.original.author ? `（${v.original.author}）` : ''}${relSong ? ' ※このWikiの曲とつなぐ' : ''}` : '', ''],
     ].filter(([, , val]) => val);
     const unmatched = matched.filter((m) => !m.p).map((m) => m.n);
@@ -568,6 +580,7 @@ function viewSongForm(v, id, presetP) {
     const v = vdb;
     const on = (k) => $(`.vdb-ck[data-k="${k}"]`)?.checked;
     for (const k of ['title', 'romaji', 'posted', 'host', 'originalId', 'originalUrl']) if (on(k)) f.elements[k].value = v[k];
+    if (on('tag-original')) { const t = $('[name="tag"][value="オリジナル曲"]', f); if (t) t.checked = true; }
     if (on('producers')) { $('#pchoices').innerHTML = producerChoices(pIds); updateNo(); }
     if (on('vocals')) {
       const box = $('[data-multi="vocals"]', f);
@@ -601,12 +614,21 @@ function viewSongForm(v, id, presetP) {
     pv.src = URL.createObjectURL(file);
     pv.hidden = false;
     $('#image-hint').textContent = `「${file.name}」を選びました。保存するとアップロードされます。`;
+    const im = new Image();
+    im.onload = () => {
+      const r = im.naturalWidth / im.naturalHeight;
+      const pick = Math.abs(r - 16 / 9) <= Math.abs(r - 4 / 3) ? '16:9' : '4:3';
+      $(`[name="imageRatio"][value="${pick}"]`, f).checked = true;
+      $('#image-hint').textContent = `「${file.name}」（${im.naturalWidth}×${im.naturalHeight}）を選びました。比率は ${pick} にしました。保存するとアップロードされます。`;
+    };
+    im.src = pv.src;
   });
 
   const addRow = (box, html) => { $(box).insertAdjacentHTML('beforeend', html); markDirty(); $(`${box} > :last-child input, ${box} > :last-child select`)?.focus(); };
   $('#add-rel').addEventListener('click', () => addRow('#related', relatedRow({}, song?.id)));
   $('#add-src').addEventListener('click', () => addRow('#sources', sourceRow()));
   $('#add-vid').addEventListener('click', () => addRow('#videos', videoRow()));
+  $('#add-slink').addEventListener('click', () => addRow('#slinks', songLinkRow()));
   f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('.row-card').remove(); markDirty(); } });
 
   $('#add-p').addEventListener('click', () => quickAddProducer((newId) => {
@@ -679,8 +701,8 @@ function collectSong(f) {
     originalUrl: val('originalUrl'), host: val('host'), originalId: val('originalId'),
     posted: val('posted'), deleted: val('deleted'),
     status: $('[name="status"]:checked', f)?.value ?? '',
-    reason: val('reason'), reasonSource: val('reasonSource'), reasonSourceUrl: val('reasonSourceUrl'),
-    sources: pairs('src'), videos: pairs('vid'),
+    sources: pairs('src'), videos: pairs('vid'), links: pairs('slink'),
+    imageRatio: $('[name="imageRatio"]:checked', f)?.value ?? '16:9',
     tags: [...new Set(tags)],
     related: $$('[data-related]', f).map((row) => ({
       type: $('[name="r-type"]', row).value, song: $('[name="r-song"]', row).value,
@@ -693,6 +715,16 @@ function collectSong(f) {
 }
 
 // ---------- プレビュー ----------
+function embedUrl(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return ''; }
+  const h = u.hostname.replace(/^(www|m|sp)\./, '');
+  if (h === 'youtube.com' || h === 'music.youtube.com') { const id = u.searchParams.get('v') || u.pathname.match(/\/(?:shorts|live|embed)\/([\w-]{6,})/)?.[1]; return id ? `https://www.youtube-nocookie.com/embed/${id}` : ''; }
+  if (h === 'youtu.be') return u.pathname.slice(1) ? `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}` : '';
+  if (/(^|\.)nicovideo\.jp$/.test(h) || h === 'nico.ms') { const id = u.pathname.match(/((?:sm|nm|so)\d+)/)?.[1]; return id ? `https://embed.nicovideo.jp/watch/${id}` : ''; }
+  if (h.endsWith('bilibili.com')) { const bv = u.pathname.match(/(BV\w+)/)?.[1]; return bv ? `https://player.bilibili.com/player.html?bvid=${bv}&autoplay=0` : ''; }
+  return '';
+}
 function mdToHtml(md) {
   return md.trim().split(/\n{2,}/).filter(Boolean).map((p) => {
     const h = esc(p).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
@@ -704,6 +736,7 @@ function previewHtml(d) {
   const rel = (d.related || []).filter((r) => r.title).map((r) => `<div><dt>${esc(r.type)}</dt><dd>${r.song || r.url ? `<a href="#">${esc(r.title)}</a>` : esc(r.title)}${r.author ? `（${esc(r.author)}）` : ''}</dd></div>`).join('');
   const src = (d.sources || []).filter((s) => s.label);
   const vids = (d.videos || []).filter((v) => v.url);
+  const links = [...(d.vocadb ? [{ label: 'VocaDB', url: `https://vocadb.net/S/${d.vocadb}` }] : []), ...(d.links || []).filter((l) => l.url)];
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Noto+Sans+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/site.css"><style>
@@ -719,21 +752,22 @@ function previewHtml(d) {
   <section class="wrap hero"><div class="by"><span><a href="#">${esc(ps)}</a></span>${(d.vocals || []).length ? `<span>${esc(d.vocals.join('、'))}</span>` : ''}${d.page && d.no ? `<span class="mono">No.${esc(String(d.no).padStart(3, '0'))}</span>` : ''}</div>
   <h1 class="title-xl">${esc(d.title || '（曲名）')}</h1>${d.reading || d.romaji ? `<div class="yomi">${esc(d.reading)}${d.romaji ? `${d.reading ? ' / ' : ''}${esc(d.romaji)}` : ''}</div>` : ''}</section>
   <div class="wrap"><section class="cols section-sm"><div class="span-4">
-  ${d.image ? `<img class="thumb" src="${esc(d.image)}" alt="">` : ''}
+  ${d.image ? `<img class="thumb" src="${esc(d.image)}" alt="" style="aspect-ratio:${d.imageRatio === '4:3' ? '4 / 3' : '16 / 9'}">` : ''}
   <div class="dates"><div><div class="label">投稿日</div><div class="big-num">${esc(fmtDate(d.posted))}</div></div>
   ${d.deleted ? `<div><div class="label">削除日</div><div class="big-num">${esc(fmtDate(d.deleted))}</div></div>` : ''}
   <div><div class="label">発掘状況</div>${d.status ? digLabel(d.status) : '（未選択）'}</div></div>
   <dl><div><dt>投稿先</dt><dd>${esc(d.host || '不明')}${d.originalId ? ` <span class="mono">${esc(d.originalId)}</span>` : ''}</dd></div>
-  <div><dt>削除理由</dt><dd>${esc(d.reason || '不明')}${d.reasonSource ? `<span class="src">出典：${esc(d.reasonSource)}</span>` : ''}</dd></div>
-  ${d.vocadb ? `<div><dt>VocaDB</dt><dd><a href="#">vocadb.net/S/${esc(d.vocadb)}</a></dd></div>` : ''}
   ${src.length ? `<div><dt>発掘元</dt><dd><ul class="plain">${src.map((s) => `<li>${s.url ? `<a href="#">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul></dd></div>` : ''}
-  ${d.tags.length ? `<div><dt>タグ</dt><dd>${d.tags.map(esc).join('、')}</dd></div>` : ''}${rel}
+  ${rel}
   </dl></div>
-  <div class="span-8"><div class="box">${d.audio ? `音源：${esc(d.audio)}（サイトではプレイヤーが表示されます）` : '音源は登録されていません'}</div>
-  ${vids.length ? `<ul class="plain" style="margin-top:16px">${vids.map((v) => `<li><a href="#">${esc(v.label || '映像を見る')}</a></li>`).join('')}</ul>` : ''}
+  <div class="span-8">${d.audio ? `<div class="box">音源：${esc(d.audio)}（サイトではプレイヤーが表示されます）</div>` : ''}
+  ${vids.map((v) => { const em = embedUrl(v.url); return em ? `<figure style="margin:${d.audio ? '32px' : '0'} 0 0"><div style="position:relative;aspect-ratio:16/9;border:1px solid var(--rule)"><iframe src="${esc(em)}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen></iframe></div>${v.label ? `<figcaption class="label">${esc(v.label)}</figcaption>` : ''}</figure>` : `<p><a href="#">${esc(v.label || '映像を見る')}</a></p>`; }).join('')}
   <div class="prose desc">${mdToHtml(d.body || '')}</div>
   ${d.lyrics?.trim() ? `<details open><summary>歌詞</summary><p class="lyr">${esc(d.lyrics.trim())}</p></details>` : ''}
-  </div></section></div></body></html>`;
+  </div></section>
+  ${links.length ? `<section class="section"><h2 class="title-l">関連リンク</h2><ul class="plain" style="margin-top:24px">${links.map((l) => `<li style="min-height:48px;border-bottom:1px solid var(--rule);display:flex;align-items:center"><a href="#">${esc(l.label)}</a></li>`).join('')}</ul></section>` : ''}
+  ${d.tags.length ? `<section style="margin-top:64px;padding-top:24px;border-top:1px solid var(--rule)"><span class="label">タグ</span>　${d.tags.map((t) => `<a href="#">${esc(t)}</a>`).join('　')}</section>` : ''}
+  </div></body></html>`;
 }
 
 // ---------- ボカロP の追加（曲のフォームから） ----------
@@ -807,7 +841,7 @@ function guessLink(url) {
     [/bandcamp\.com$/, 'Bandcamp'], [/booth\.pm$/, 'BOOTH'], [/instagram\.com$/, 'Instagram'], [/tiktok\.com$/, 'TikTok'], [/lit\.link$/, 'lit.link'],
   ];
   const hit = names.filter(([re]) => re.test(h)).pop();
-  return { kind: info ? '関連情報' : 'アカウント', label: hit ? hit[1] : h };
+  return { kind: info ? '関連リンク' : 'アカウント', label: hit ? hit[1] : h };
 }
 
 const linkRow = (l = {}) => `<div class="row-card" data-link><div class="row-top"><div style="flex:1;display:grid;gap:16px">
@@ -969,8 +1003,6 @@ const CHECKS = [
   ['解説', (s) => !s.body.trim()],
   ['歌詞', (s) => !s.data.lyrics?.trim()],
   ['投稿日', (s) => !s.data.posted],
-  ['削除理由', (s) => !s.data.reason || s.data.reason === '不明'],
-  ['出典', (s) => s.data.reason && s.data.reason !== '不明' && !s.data.reasonSource],
   ['音源', (s) => !s.data.audio],
   ['画像', (s) => !s.data.image],
 ];

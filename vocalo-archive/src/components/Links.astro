@@ -1,5 +1,5 @@
 ---
-// ボカロPのリンク。アカウントと関連情報に分け、もう使えないアカウントは取り消し線と状態で区別する（リンクは押せる）
+// ボカロPのリンク。アカウントと関連リンクに分け、もう使えないアカウントは取り消し線と状態で区別する（リンクは押せる）
 import Icon from './Icon.astro';
 import { DEAD_STATES, type LinkState } from '../lib/constants';
 import { linkKind, type Producer } from '../lib/data';
@@ -8,7 +8,7 @@ interface Props { links: Producer['data']['links'] }
 const { links } = Astro.props;
 const groups = [
   { title: 'アカウント', items: links.filter((l) => linkKind(l) === 'アカウント') },
-  { title: '関連情報', items: links.filter((l) => linkKind(l) === '関連情報') },
+  { title: '関連リンク', items: links.filter((l) => linkKind(l) === '関連リンク') },
 ].filter((g) => g.items.length);
 const stIcon = (s: LinkState) => (s === '凍結' ? 'lock' : s === '非公開' ? 'eye-off' : s === '更新停止' ? 'pause' : 'ban');
 ---

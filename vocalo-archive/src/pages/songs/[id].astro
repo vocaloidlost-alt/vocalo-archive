@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Player from '../../components/Player.astro';
 import Status from '../../components/Status.astro';
 import Icon from '../../components/Icon.astro';
-import { loadAll, fmtDate, year, audioUrl, type SongRow } from '../../lib/data';
+import { loadAll, fmtDate, year, audioUrl, embedUrl, type SongRow } from '../../lib/data';
 
 export async function getStaticPaths() {
   const { songs } = await loadAll();
@@ -23,6 +23,13 @@ const pIds = new Set(producers.map((p) => p.id));
 const others = all.filter((r) => r.song.id !== song.id && r.producers.some((p) => pIds.has(p.id)));
 const pageIds = new Set(all.filter((r) => r.song.data.page).map((r) => r.song.id));
 const lyrics = d.lyrics?.trim();
+const videos = d.videos.map((v) => ({ ...v, embed: embedUrl(v.url) }));
+// 関連リンク。VocaDB の曲 ID があれば先頭に出す（同じ URL が登録されていれば二重にしない）
+const vocadbUrl = d.vocadb ? `https://vocadb.net/S/${d.vocadb}` : undefined;
+const links = [
+  ...(vocadbUrl ? [{ label: 'VocaDB', url: vocadbUrl }] : []),
+  ...d.links.filter((l) => !d.vocadb || !new RegExp(`vocadb\\.net/(S|Song/Details)/${d.vocadb}(\\D|$)`, 'i').test(l.url)),
+];
 ---
 <Base title={`${d.title}（${pNames}）`} description={`${pNames}の削除された楽曲「${d.title}」の記録`} current="songs">
   <article data-pagefind-body>
@@ -39,7 +46,11 @@ const lyrics = d.lyrics?.trim();
     <div class="wrap">
       <section class="cols section-sm">
         <div class="span-4">
-          {d.image && <img class="thumb" src={d.image} alt="" width="640" height="360" loading="lazy" />}
+          {d.image && (
+            <img class="thumb" src={d.image} alt="" loading="lazy"
+              width="640" height={d.imageRatio === '4:3' ? 480 : 360}
+              style={`aspect-ratio:${d.imageRatio === '4:3' ? '4 / 3' : '16 / 9'}`} />
+          )}
           <div class="dates">
             <div><div class="label">投稿日</div><div class="big-num">{fmtDate(d.posted)}</div></div>
             {d.deleted && <div><div class="label">削除日</div><div class="big-num">{fmtDate(d.deleted)}</div></div>}
@@ -53,31 +64,10 @@ const lyrics = d.lyrics?.trim();
                 {d.originalId && <span class="mono"> {d.originalId}</span>}
               </dd>
             </div>
-            <div>
-              <dt>削除理由</dt>
-              <dd>
-                {d.reason}
-                {d.reasonSource && (
-                  <span class="src">出典：{d.reasonSourceUrl ? <a href={d.reasonSourceUrl} rel="noopener">{d.reasonSource}</a> : d.reasonSource}</span>
-                )}
-              </dd>
-            </div>
             {d.sources.length > 0 && (
               <div>
                 <dt>発掘元</dt>
                 <dd><ul class="plain">{d.sources.map((s) => <li>{s.url ? <a href={s.url} rel="noopener">{s.label}</a> : s.label}</li>)}</ul></dd>
-              </div>
-            )}
-            {d.vocadb && (
-              <div>
-                <dt>VocaDB</dt>
-                <dd><a href={`https://vocadb.net/S/${d.vocadb}`} rel="noopener">vocadb.net/S/{d.vocadb}</a></dd>
-              </div>
-            )}
-            {d.tags.length > 0 && (
-              <div>
-                <dt>タグ</dt>
-                <dd>{d.tags.map((t, i) => <>{i > 0 && '、'}<a href={`/tags/${encodeURIComponent(t)}/`}>{t}</a></>)}</dd>
               </div>
             )}
             {d.related.map((r) => (
@@ -93,15 +83,23 @@ const lyrics = d.lyrics?.trim();
         </div>
 
         <div class="span-8">
-          {src ? <Player src={src} title={d.title} artist={pNames} /> : (
-            <p class="noaudio"><Icon name="music" />音源は登録されていません</p>
+          {src && <Player src={src} title={d.title} artist={pNames} />}
+          {videos.length > 0 && (
+            <div class:list={['videos', { first: !src }]}>
+              {videos.map((v) => v.embed ? (
+                <figure>
+                  <div class="frame">
+                    <iframe src={v.embed} title={v.label || `${d.title}の映像`} loading="lazy" allowfullscreen
+                      allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                  </div>
+                  <figcaption>{v.label && <span>{v.label}</span>}<a href={v.url} rel="noopener">元のページで見る<Icon name="external" size={16} /></a></figcaption>
+                </figure>
+              ) : (
+                <p class="vlink"><a href={v.url} rel="noopener"><Icon name="video" />{v.label || '映像を見る'}<Icon name="external" size={16} /></a></p>
+              ))}
+            </div>
           )}
-          {d.videos.length > 0 && (
-            <ul class="videos">
-              {d.videos.map((v) => <li><a href={v.url} rel="noopener"><Icon name="video" />{v.label || '映像を見る'}<Icon name="external" size={16} /></a></li>)}
-            </ul>
-          )}
-          <div class="prose desc"><Content /></div>
+          <div class:list={['prose', 'desc', { first: !src && !videos.length }]}><Content /></div>
           {lyrics && (
             <details>
               <summary>歌詞<Icon name="chevron-down" /></summary>
@@ -112,6 +110,17 @@ const lyrics = d.lyrics?.trim();
       </section>
     </div>
   </article>
+
+  {links.length > 0 && (
+    <div class="wrap">
+      <section class="section">
+        <h2 class="title-l">関連リンク</h2>
+        <ul class="links">
+          {links.map((l) => <li><a href={l.url} rel="noopener">{l.label}<Icon name="external" size={16} /></a></li>)}
+        </ul>
+      </section>
+    </div>
+  )}
 
   {others.length > 0 && (
     <div class="wrap">
@@ -128,32 +137,52 @@ const lyrics = d.lyrics?.trim();
       </section>
     </div>
   )}
+
+  {d.tags.length > 0 && (
+    <div class="wrap">
+      <section class="tags-sec" aria-labelledby="tags-h">
+        <h2 id="tags-h" class="label">タグ</h2>
+        <ul class="tags">{d.tags.map((t) => <li><a href={`/tags/${encodeURIComponent(t)}/`}>{t}</a></li>)}</ul>
+      </section>
+    </div>
+  )}
 </Base>
 
 <style>
   .hero { padding-top: var(--s8); }
   .by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-bottom: var(--s2); }
   .no { color: var(--mute); }
-  .thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: var(--s3); border: 1px solid var(--rule); }
+  .thumb { width: 100%; object-fit: cover; margin-bottom: var(--s3); border: 1px solid var(--rule); }
   .dates { display: grid; gap: var(--s3); }
   .status { margin-top: var(--s1); }
   dl { margin: var(--s4) 0 0; padding-top: var(--s3); border-top: 1px solid var(--rule); display: grid; gap: var(--s2); }
   dt { font-size: 14px; font-weight: 700; color: var(--mute); line-height: 1.5; }
   dd { margin: 0; font-size: 16px; }
-  .src { display: block; font-size: 14px; color: var(--mute); }
   .plain { list-style: none; margin: 0; padding: 0; }
-  .noaudio { display: flex; align-items: center; gap: var(--s1); color: var(--mute); padding: var(--s3); border: 1px solid var(--rule); border-radius: 8px; }
-  .videos { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s1); }
-  .videos a { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; font-weight: 700; }
+  .videos { display: grid; gap: var(--s4); margin-top: var(--s4); }
+  .videos.first { margin-top: 0; }
+  figure { margin: 0; }
+  .frame { position: relative; aspect-ratio: 16 / 9; background: var(--soft); border: 1px solid var(--rule); }
+  .frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s1) var(--s2); margin-top: var(--s1); font-size: 14px; color: var(--mute); }
+  figcaption a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+  .vlink a { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; font-weight: 700; }
   .desc { margin-top: var(--s6); }
+  .desc.first { margin-top: 0; }
   details { margin-top: var(--s6); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
   summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 20px; font-weight: 700; }
   summary::-webkit-details-marker { display: none; }
   summary :global(svg) { transition: transform 0.2s; }
   details[open] summary :global(svg) { transform: rotate(180deg); }
   .lyr { margin: 0 0 var(--s4); white-space: pre-line; line-height: 2; }
+  .links { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--s4); }
+  .links li { display: flex; align-items: center; min-height: 56px; border-bottom: 1px solid var(--rule); }
+  .links a { display: inline-flex; align-items: center; gap: var(--s1); font-size: 17px; }
   .others { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--s4); }
   .others li { border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
   .others a, .others .t { font-size: 20px; font-weight: 700; line-height: 1.5; }
   .others .label { display: block; font-weight: 400; }
+  .tags-sec { margin-top: var(--s8); padding-top: var(--s3); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+  .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+  .tags a { display: inline-flex; align-items: center; min-height: 44px; }
 </style>

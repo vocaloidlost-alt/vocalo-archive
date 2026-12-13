@@ -15,7 +15,7 @@ export const ACTIVITIES = ['活動中', '活動休止', '引退', '更新停止'
 export type Activity = (typeof ACTIVITIES)[number];
 
 // リンクの種類と状態
-export const LINK_KINDS = ['アカウント', '関連情報'] as const;
+export const LINK_KINDS = ['アカウント', '関連リンク'] as const;
 export const LINK_STATES = ['利用可能', '削除済み', '凍結', '非公開', '更新停止'] as const;
 export type LinkState = (typeof LINK_STATES)[number];
 // 押せないリンクとして表示する状態
@@ -26,5 +26,5 @@ export const DEAD_STATES: readonly LinkState[] = ['削除済み', '凍結', '非
 export const RELATIONS = ['リメイク版', 'リメイク元', '原曲'] as const;
 export type Relation = (typeof RELATIONS)[number];
 
-// 関連情報として扱うサイト（URL のドメインで判定。管理画面にも同じ一覧がある）
+// 関連リンクとして扱うサイト（URL のドメインで判定。管理画面にも同じ一覧がある）
 export const INFO_DOMAINS = ['atwiki.jp', 'vocadb.net', 'utaitedb.net', 'dic.nicovideo.jp', 'dic.pixiv.net', 'wikipedia.org', 'fandom.com'];

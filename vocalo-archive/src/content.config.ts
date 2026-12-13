@@ -31,8 +31,8 @@ const producers = defineCollection({
         z.object({
           label: z.string(),
           url: z.url(),
-          // 省略すると URL のドメインから自動で判定する
-          kind: z.enum(LINK_KINDS).optional(),
+          // 省略すると URL のドメインから自動で判定する。以前の「関連情報」は「関連リンク」として扱う
+          kind: z.preprocess((v) => (v === '関連情報' ? '関連リンク' : v), z.enum(LINK_KINDS).optional()),
           state: z.enum(LINK_STATES).default('利用可能'),
         }),
       )
@@ -60,12 +60,11 @@ const songs = defineCollection({
     host: z.string().optional(),
     originalId: z.string().optional(),
     originalUrl: z.url().optional(),
-    reason: z.string().default('不明'),
-    reasonSource: z.string().optional(),
-    reasonSourceUrl: z.url().optional(),
     // 発掘元（どこから見つかったか）。任意
     sources: z.array(z.object({ label: z.string(), url: z.url().optional() })).default([]),
-    // 発掘された映像が見られるページ
+    // 関連リンク（初音ミクwiki など）。VocaDB は vocadb から自動で先頭に出る
+    links: z.array(z.object({ label: z.string(), url: z.url() })).default([]),
+    // 発掘された映像が見られるページ（YouTube・ニコニコ・bilibili は埋め込んで表示する）
     videos: z.array(z.object({ label: z.string().optional(), url: z.url() })).default([]),
     tags: z.array(z.string()).default([]),
     // 関連する曲（リメイク版・リメイク元・カバーの原曲）。song にこのアーカイブの曲IDを入れるとリンクになる
@@ -86,6 +85,8 @@ const songs = defineCollection({
     audio: z.string().optional(),
     // public/ からのパス（例: "/images/songs/sample-01.webp"）
     image: z.string().optional(),
+    // サムネイルの比率
+    imageRatio: z.enum(['16:9', '4:3']).default('16:9'),
     lyrics: z.string().optional(),
     // このサイトに記録した日 / 個別ページを公開した日
     addedAt: optDate,

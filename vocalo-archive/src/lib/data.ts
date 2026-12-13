@@ -20,10 +20,32 @@ export function linkKind(l: { url: string; kind?: string }) {
   if (l.kind) return l.kind;
   try {
     const h = new URL(l.url).hostname.replace(/^www\./, '');
-    return INFO_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`)) ? '関連情報' : 'アカウント';
+    return INFO_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`)) ? '関連リンク' : 'アカウント';
   } catch {
     return 'アカウント';
   }
+}
+
+/** 映像の URL から埋め込み用の URL を作る。対応していないサービスは undefined */
+export function embedUrl(raw: string) {
+  let u: URL;
+  try { u = new URL(raw); } catch { return undefined; }
+  const h = u.hostname.replace(/^(www|m|sp)\./, '');
+  if (h === 'youtube.com' || h === 'music.youtube.com') {
+    const id = u.searchParams.get('v') || u.pathname.match(/\/(?:shorts|live|embed)\/([\w-]{6,})/)?.[1];
+    return id ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
+  }
+  if (h === 'youtu.be') return u.pathname.slice(1) ? `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}` : undefined;
+  if (/(^|\.)nicovideo\.jp$/.test(h) || h === 'nico.ms') {
+    const id = u.pathname.match(/((?:sm|nm|so)\d+)/)?.[1];
+    return id ? `https://embed.nicovideo.jp/watch/${id}` : undefined;
+  }
+  if (h.endsWith('bilibili.com')) {
+    const bv = u.pathname.match(/(BV\w+)/)?.[1];
+    const av = u.pathname.match(/av(\d+)/)?.[1];
+    return bv ? `https://player.bilibili.com/player.html?bvid=${bv}&autoplay=0` : av ? `https://player.bilibili.com/player.html?aid=${av}&autoplay=0` : undefined;
+  }
+  return undefined;
 }
 
 const byReading = (a: Producer, b: Producer) => a.data.reading.localeCompare(b.data.reading, 'ja');
