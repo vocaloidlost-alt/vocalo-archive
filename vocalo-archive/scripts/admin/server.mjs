@@ -33,6 +33,7 @@ const LINK_KINDS = readList('LINK_KINDS');
 const LINK_STATES = readList('LINK_STATES');
 const DEAD_STATES = readList('DEAD_STATES');
 const INFO_DOMAINS = readList('INFO_DOMAINS');
+const POST_STATES = readList('POST_STATES');
 const SITE_NAME = (constantsSrc.match(/SITE_NAME\s*=\s*'([^']*)'/) || [])[1] || '';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -66,6 +67,9 @@ function loadSongs() {
     if (data.page === undefined) data.page = true;
     if (!STATUSES.includes(data.status)) data.status = '未発掘';
     if (data.no !== undefined) data.no = String(data.no).padStart(3, '0');
+    // 以前の形式（投稿先が1つ）を投稿先の1件目に直す
+    if (!Array.isArray(data.posts) && data.host) data.posts = [{ host: data.host, ...(data.originalId ? { id: data.originalId } : {}), ...(data.originalUrl ? { url: data.originalUrl } : {}), state: '削除済み' }];
+    delete data.host; delete data.originalId; delete data.originalUrl;
     return { id, data, body };
   });
 }
@@ -109,8 +113,11 @@ function normalizeSong(input, producerIds, songIds, legacyId) {
   if (s('posted')) { d.posted = s('posted'); if (!DATE_RE.test(d.posted)) e.push('投稿日は YYYY-MM-DD（または YYYY-MM / YYYY）で入力してください'); }
   if (s('deleted')) { d.deleted = s('deleted'); if (!DATE_RE.test(d.deleted)) e.push('削除日の形式が正しくありません'); }
   d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('発掘状況を選んでください');
-  opt('host'); opt('originalId');
-  if (s('originalUrl')) { d.originalUrl = s('originalUrl'); if (!isUrl(d.originalUrl)) e.push('元のURLの形式が正しくありません'); }
+  const posts = (Array.isArray(input.posts) ? input.posts : [])
+    .map((p) => { const o = { host: clean(p.host ?? '') }; if (clean(p.id)) o.id = clean(p.id); if (clean(p.url)) o.url = clean(p.url); o.state = POST_STATES.includes(p.state) ? p.state : '削除済み'; return o; })
+    .filter((p) => p.host || p.id || p.url);
+  for (const p of posts) { if (!p.host) e.push('投稿先の名前（ニコニコ動画など）を入力してください'); if (p.url && !isUrl(p.url)) e.push(`投稿先「${p.host}」のURLの形式が正しくありません`); }
+  if (posts.length) d.posts = posts;
 
   const sources = (Array.isArray(input.sources) ? input.sources : [])
     .map((x) => { const o = { label: clean(x.label ?? '') }; if (clean(x.url)) o.url = clean(x.url); return o; })
@@ -431,10 +438,8 @@ async function vocadbSong(rawUrl) {
     romaji: romaji && romaji !== (jp || s.defaultName) ? romaji : '',
     producers, vocals,
     posted: day(pv?.publishDate) || day(s.publishDate),
-    host: pv ? PV_HOSTS[pv.service] || pv.service : '',
-    originalId: pv?.pvId || '',
-    originalUrl: pv?.url || '',
-    pvDisabled: Boolean(pv?.disabled),
+    // VocaDB でオリジナルとされている動画すべて（古い順）
+    posts: pvs.map((p) => ({ host: PV_HOSTS[p.service] || p.service, id: p.pvId || '', url: p.url || '', state: p.disabled ? '削除済み' : '閲覧可能' })),
     songType: s.songType || '',
     original: null,
   };
@@ -563,7 +568,7 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/data') {
         return send(res, 200, {
           songs: loadSongs(), producers: loadProducers(), statuses: STATUSES, relations: RELATIONS,
-          activities: ACTIVITIES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME,
+          activities: ACTIVITIES, postStates: POST_STATES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME,
           r2: Boolean(R2_BUCKET && AUDIO_BASE), audioBase: AUDIO_BASE, today: today(),
         });
       }

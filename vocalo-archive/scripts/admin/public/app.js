@@ -242,7 +242,7 @@ function viewSongs(v) {
     const q = $('#q').value.trim().toLowerCase();
     const list = [...D.songs]
       .sort((a, b) => cmpStr(b.data.addedAt, a.data.addedAt) || a.data.title.localeCompare(b.data.title, 'ja'))
-      .filter((s) => !q || [s.id, s.data.title, s.data.reading, s.data.romaji, s.data.originalId, pNames(s.data.producers)].join(' ').toLowerCase().includes(q));
+      .filter((s) => !q || [s.id, s.data.title, s.data.reading, s.data.romaji, ...(s.data.posts || []).map((p) => p.id), pNames(s.data.producers)].join(' ').toLowerCase().includes(q));
     $('#rows').innerHTML = list.length
       ? list.map((s) => `<tr>
           <td class="t"><a href="#song/${encodeURIComponent(s.id)}">${esc(s.data.title)}</a>${s.data.page ? `<span class="sub mono">/songs/${esc(s.id)}/</span>` : ''}</td>
@@ -296,6 +296,14 @@ const pairRow = (kind, a = {}, labels) => `<div class="row-card" data-${kind}><d
   ${field(labels[0], text(`${kind}-label`, a.label, `placeholder="${esc(labels[2] || '')}"`))}
   ${field(labels[1], `<input type="url" name="${kind}-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この行を外す">${icon('trash')}</button></div></div>`;
+const postRow = (p = {}) => `<div class="row-card" data-post><div class="row-top"><div style="flex:1;display:grid;gap:16px">
+  ${field('URL', `<input type="url" name="post-url" value="${esc(p.url ?? '')}" placeholder="https://www.nicovideo.jp/watch/sm00000000">`)}
+  <div class="grid2">
+    ${field('投稿先', text('post-host', p.host, 'list="host-list" placeholder="ニコニコ動画"'))}
+    ${field('動画ID', text('post-id', p.id, 'class="mono-in" placeholder="sm00000000"'))}
+  </div>
+  <div class="field"><span class="label">状態</span><select name="post-state">${D.postStates.map((st) => `<option value="${esc(st)}" ${(p.state || '削除済み') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="この投稿先を外す">${icon('trash')}</button></div></div>`;
 const songLinkRow = (a) => pairRow('slink', a, ['ラベル', 'URL', '初音ミクwiki など']);
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
@@ -363,10 +371,11 @@ function viewSongForm(v, id, presetP) {
       </fieldset>
 
       <fieldset class="fs"><legend>投稿と削除</legend>
-        ${field('元のURL', `<input type="url" name="originalUrl" value="${esc(d.originalUrl ?? '')}" placeholder="https://www.nicovideo.jp/watch/sm00000000">`, { hint: '貼り付けると、投稿先と動画IDを自動で入れます。' })}
-        <div class="grid2">
-          ${field('投稿先', `${text('host', d.host, 'list="host-list"')}<datalist id="host-list">${HOST_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}
-          ${field('元の動画ID', text('originalId', d.originalId, 'class="mono-in"'), { hint: 'ニコニコのID（sm00000000）だけ入れても、URLを自動で作ります。' })}
+        <div class="field"><span class="label">投稿先</span>
+          <span class="hint">ニコニコ動画・YouTube など、投稿された場所をいくつでも登録できます。URLを貼ると、投稿先と動画IDを自動で入れます。</span>
+          <div class="rows" id="posts">${(d.posts || []).map(postRow).join('')}</div>
+          <div><button type="button" class="btn btn-sm" id="add-post">${icon('plus', 16)}投稿先を追加</button></div>
+          <datalist id="host-list">${HOST_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
         </div>
         <div class="grid2">
           ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { hint: '分からなければ空欄。2011-04 や 2011 でも可。' })}
@@ -465,18 +474,19 @@ function viewSongForm(v, id, presetP) {
     markDirty();
     const n = e.target.name;
     if (n === 'no') { f.elements.no.value = f.elements.no.value.replace(/[^0-9]/g, '').slice(0, 3); updateNo(); }
-    if (n === 'originalUrl') {
-      const r = detectUrl(f.elements.originalUrl.value);
-      if (r?.host && (!f.elements.host.value || f.elements.host.dataset.auto)) { f.elements.host.value = r.host; f.elements.host.dataset.auto = '1'; }
-      if (r?.id && (!f.elements.originalId.value || f.elements.originalId.dataset.auto)) { f.elements.originalId.value = r.id; f.elements.originalId.dataset.auto = '1'; }
-    }
-    if (n === 'host') delete f.elements.host.dataset.auto;
-    if (n === 'originalId') {
-      delete f.elements.originalId.dataset.auto;
-      const oid = f.elements.originalId.value.trim();
-      if (/^(sm|nm|so)\d+$/.test(oid) && !f.elements.originalUrl.value) {
-        f.elements.originalUrl.value = `https://www.nicovideo.jp/watch/${oid}`;
-        if (!f.elements.host.value) f.elements.host.value = 'ニコニコ動画';
+    if (n === 'post-url' || n === 'post-host' || n === 'post-id') {
+      const row = e.target.closest('[data-post]');
+      const host = $('[name="post-host"]', row), pid = $('[name="post-id"]', row), purl = $('[name="post-url"]', row);
+      if (n === 'post-url') {
+        const r = detectUrl(purl.value);
+        if (r?.host && (!host.value || host.dataset.auto)) { host.value = r.host; host.dataset.auto = '1'; }
+        if (r?.id && (!pid.value || pid.dataset.auto)) { pid.value = r.id; pid.dataset.auto = '1'; }
+      }
+      if (n === 'post-host') delete host.dataset.auto;
+      if (n === 'post-id') {
+        delete pid.dataset.auto;
+        const oid = pid.value.trim();
+        if (/^(sm|nm|so)\d+$/.test(oid) && !purl.value) { purl.value = `https://www.nicovideo.jp/watch/${oid}`; if (!host.value) host.value = 'ニコニコ動画'; }
       }
     }
     if (n === 'slink-url') {
@@ -491,7 +501,7 @@ function viewSongForm(v, id, presetP) {
       const s = sById(e.target.value);
       if (s) { $('[name="r-title"]', row).value = s.data.title; $('[name="r-author"]', row).value = pNames(s.data.producers); }
     }
-    if (['title', 'originalId', 'originalUrl'].includes(n)) checkDups();
+    if (['title', 'post-id', 'post-url'].includes(n)) checkDups();
   });
   f.addEventListener('change', (e) => {
     const n = e.target.name;
@@ -505,16 +515,14 @@ function viewSongForm(v, id, presetP) {
 
   function checkDups() {
     const title = f.elements.title.value.trim().toLowerCase();
-    const oid = f.elements.originalId.value.trim();
-    const ourl = f.elements.originalUrl.value.trim();
+    const mine = $$('[data-post]', f).map((r) => ({ id: $('[name="post-id"]', r).value.trim(), url: $('[name="post-url"]', r).value.trim() }));
     const ps = $$('[name="producer"]:checked', f).map((i) => i.value);
     const hits = [];
     const vdb = f.elements.vocadb.value;
     for (const s of D.songs) {
       if (s.id === song?.id) continue;
       if (vdb && String(s.data.vocadb) === vdb) hits.push(`VocaDBの同じ曲が「${s.data.title}」（${pNames(s.data.producers)}）として登録されています`);
-      else if (oid && s.data.originalId === oid) hits.push(`動画ID「${oid}」が「${s.data.title}」と同じです`);
-      else if (ourl && s.data.originalUrl === ourl) hits.push(`元のURLが「${s.data.title}」と同じです`);
+      else if (mine.some((m) => (s.data.posts || []).some((p) => (m.id && p.id === m.id) || (m.url && p.url === m.url)))) hits.push(`同じ動画（投稿先）が「${s.data.title}」に登録されています`);
       else if (title && s.data.title.trim().toLowerCase() === title && (!ps.length || ps.some((p) => s.data.producers?.includes(p)))) hits.push(`同じ曲名の曲がすでにあります：「${s.data.title}」（${pNames(s.data.producers)}）`);
     }
     const box = $('#dups');
@@ -541,6 +549,7 @@ function viewSongForm(v, id, presetP) {
   function drawVocadb() {
     const v = vdb;
     const cur = (n) => f.elements[n]?.value.trim() ?? '';
+    const curPosts = () => $$('[data-post]', f).map((r) => `${$('[name="post-host"]', r).value} ${$('[name="post-id"]', r).value}`.trim()).filter(Boolean).join('／');
     const curP = $$('[name="producer"]:checked', f).map((i) => i.value);
     const matched = v.producers.map((n) => ({ n, p: matchP(n) }));
     const pIds = [...new Set(matched.filter((m) => m.p).map((m) => m.p.id))];
@@ -552,9 +561,7 @@ function viewSongForm(v, id, presetP) {
       ['producers', 'ボカロP', pIds.map((id) => pById(id).data.name).join('、'), curP.map((id) => pById(id)?.data.name ?? id).join('、'), pIds.length ? null : '照らし合わせられるボカロPがいません'],
       ['vocals', '使用音源', v.vocals.join('、'), multiValues(f, 'vocals').join('、')],
       ['posted', '投稿日', v.posted, cur('posted')],
-      ['host', '投稿先', v.host, cur('host')],
-      ['originalId', '元の動画ID', v.originalId, cur('originalId'), v.pvDisabled ? 'VocaDB では「この動画は見られない」とされています' : ''],
-      ['originalUrl', '元のURL', v.originalUrl, cur('originalUrl')],
+      ['posts', '投稿先', v.posts.map((p) => `${p.host} ${p.id}（${p.state}）`).join('／'), curPosts()],
       ['tag-original', 'タグ', v.songType === 'Original' && !$$('[name="tag"]:checked', f).some((i) => i.value === 'オリジナル曲') ? 'オリジナル曲' : '', ''],
       ['related', `関連する曲（${relType}）`, v.original ? `${v.original.title || `VocaDB ${v.original.vocadb}`}${v.original.author ? `（${v.original.author}）` : ''}${relSong ? ' ※このWikiの曲とつなぐ' : ''}` : '', ''],
     ].filter(([, , val]) => val);
@@ -579,7 +586,8 @@ function viewSongForm(v, id, presetP) {
   function applyVocadb(pIds, relType, relSong) {
     const v = vdb;
     const on = (k) => $(`.vdb-ck[data-k="${k}"]`)?.checked;
-    for (const k of ['title', 'romaji', 'posted', 'host', 'originalId', 'originalUrl']) if (on(k)) f.elements[k].value = v[k];
+    for (const k of ['title', 'romaji', 'posted']) if (on(k)) f.elements[k].value = v[k];
+    if (on('posts')) { $('#posts').innerHTML = v.posts.map(postRow).join(''); }
     if (on('tag-original')) { const t = $('[name="tag"][value="オリジナル曲"]', f); if (t) t.checked = true; }
     if (on('producers')) { $('#pchoices').innerHTML = producerChoices(pIds); updateNo(); }
     if (on('vocals')) {
@@ -628,6 +636,7 @@ function viewSongForm(v, id, presetP) {
   $('#add-rel').addEventListener('click', () => addRow('#related', relatedRow({}, song?.id)));
   $('#add-src').addEventListener('click', () => addRow('#sources', sourceRow()));
   $('#add-vid').addEventListener('click', () => addRow('#videos', videoRow()));
+  $('#add-post').addEventListener('click', () => addRow('#posts', postRow()));
   $('#add-slink').addEventListener('click', () => addRow('#slinks', songLinkRow()));
   f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('.row-card').remove(); markDirty(); } });
 
@@ -698,7 +707,7 @@ function collectSong(f) {
     reading: val('reading'), romaji: val('romaji'),
     producers: $$('[name="producer"]:checked', f).map((i) => i.value),
     vocals: multiValues(f, 'vocals'),
-    originalUrl: val('originalUrl'), host: val('host'), originalId: val('originalId'),
+    posts: $$('[data-post]', f).map((r) => ({ host: $('[name="post-host"]', r).value, id: $('[name="post-id"]', r).value, url: $('[name="post-url"]', r).value, state: $('[name="post-state"]', r).value })),
     posted: val('posted'), deleted: val('deleted'),
     status: $('[name="status"]:checked', f)?.value ?? '',
     sources: pairs('src'), videos: pairs('vid'), links: pairs('slink'),
@@ -756,7 +765,7 @@ function previewHtml(d) {
   <div class="dates"><div><div class="label">投稿日</div><div class="big-num">${esc(fmtDate(d.posted))}</div></div>
   ${d.deleted ? `<div><div class="label">削除日</div><div class="big-num">${esc(fmtDate(d.deleted))}</div></div>` : ''}
   <div><div class="label">発掘状況</div>${d.status ? digLabel(d.status) : '（未選択）'}</div></div>
-  <dl><div><dt>投稿先</dt><dd>${esc(d.host || '不明')}${d.originalId ? ` <span class="mono">${esc(d.originalId)}</span>` : ''}</dd></div>
+  <dl><div><dt>投稿先</dt><dd>${(d.posts || []).filter((p) => p.host).length ? (d.posts || []).filter((p) => p.host).map((p) => `<div><span style="${p.state === '削除済み' ? 'text-decoration:line-through;color:#767676' : ''}">${esc(p.host)}</span> ${p.id ? `<span class="mono">${esc(p.id)}</span>` : ''} <span class="label">${esc(p.state)}</span></div>`).join('') : '不明'}</dd></div>
   ${src.length ? `<div><dt>発掘元</dt><dd><ul class="plain">${src.map((s) => `<li>${s.url ? `<a href="#">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul></dd></div>` : ''}
   ${rel}
   </dl></div>

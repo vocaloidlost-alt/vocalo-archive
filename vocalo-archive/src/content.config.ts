@@ -1,7 +1,7 @@
 import { defineCollection, reference } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
-import { STATUSES, RELATIONS, ACTIVITIES, LINK_KINDS, LINK_STATES } from './lib/constants';
+import { STATUSES, RELATIONS, ACTIVITIES, LINK_KINDS, LINK_STATES, POST_STATES } from './lib/constants';
 
 // 日付は "YYYY-MM-DD"。日まで分からなければ "YYYY-MM" や "YYYY" でもよい。
 // YAML でクォートを忘れて日付や数値として読まれても、文字列に直してから検証する。
@@ -57,6 +57,11 @@ const songs = defineCollection({
     deleted: optDate,
     // 以前の「状態」（完全削除など）が残っていたら「未発掘」として扱う
     status: z.preprocess((v) => ((STATUSES as readonly unknown[]).includes(v) ? v : '未発掘'), z.enum(STATUSES)),
+    // 投稿先（複数）。host は投稿先の名前、id は動画ID
+    posts: z
+      .array(z.object({ host: z.string(), id: z.string().optional(), url: z.url().optional(), state: z.enum(POST_STATES).default('削除済み') }))
+      .default([]),
+    // 以前の形式（投稿先が1つだけ）。posts が空なら、これを投稿先の1件目として扱う
     host: z.string().optional(),
     originalId: z.string().optional(),
     originalUrl: z.url().optional(),

@@ -48,6 +48,12 @@ export function embedUrl(raw: string) {
   return undefined;
 }
 
+/** 曲の投稿先一覧。以前の形式（host・originalId・originalUrl）も1件目として扱う */
+export function postsOf(d: Song['data']) {
+  if (d.posts.length) return d.posts;
+  return d.host ? [{ host: d.host, id: d.originalId, url: d.originalUrl, state: '削除済み' as const }] : [];
+}
+
 const byReading = (a: Producer, b: Producer) => a.data.reading.localeCompare(b.data.reading, 'ja');
 /** 並び順：番号 → 投稿日 → 記録した日（不明なものは後ろ） */
 const cmp = (a?: string, b?: string) => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0);

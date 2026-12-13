@@ -21,6 +21,9 @@ export type LinkState = (typeof LINK_STATES)[number];
 // 押せないリンクとして表示する状態
 export const DEAD_STATES: readonly LinkState[] = ['削除済み', '凍結', '非公開'];
 
+// 投稿先ごとの状態
+export const POST_STATES = ['削除済み', '非公開', '閲覧可能'] as const;
+
 // 関連する曲の種類（「この曲の〇〇」として読む）
 // リメイク版: この曲を作り直した別の曲 / リメイク元: この曲の作り直す前の曲 / 原曲: この曲がカバーした元の曲
 export const RELATIONS = ['リメイク版', 'リメイク元', '原曲'] as const;
