@@ -14,6 +14,9 @@ posts:
     id: "nm12203657"
     url: "http://www.nicovideo.jp/watch/nm12203657"
     state: "削除済み"
+videos:
+  - label: "発掘された楽曲"
+    url: "https://youtu.be/MD-KxclKCRU"
 tags:
   - "カバー"
 related:
