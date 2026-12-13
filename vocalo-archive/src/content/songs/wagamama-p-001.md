@@ -11,9 +11,11 @@ status: "一部発掘"
 host: "ニコニコ動画"
 originalId: "nm11440531"
 originalUrl: "http://www.nicovideo.jp/watch/nm11440531"
-reason: "不明"
 tags:
+  - "オリジナル曲"
   - "デビュー作"
+image: "/images/songs/wagamama-p-001.jpeg"
+imageRatio: "4:3"
 vocadb: 275880
 addedAt: "2026-12-13"
 publishedAt: "2026-12-13"
