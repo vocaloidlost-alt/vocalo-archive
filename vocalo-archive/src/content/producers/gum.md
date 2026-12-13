@@ -23,7 +23,7 @@ links:
     state: "利用可能"
   - label: "VocaDB"
     url: "https://vocadb.net/Ar/146426"
-    kind: "関連情報"
+    kind: "関連リンク"
     state: "利用可能"
 ---
 
