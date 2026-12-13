@@ -25,12 +25,22 @@ const ICONS = {
 };
 const icon = (n, size = 20) => `<svg class="icon" style="width:${size}px;height:${size}px" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
+// インターネット版では、曲やボカロPの読み書きをブラウザの中（cloud.mjs）で行う
+let CLOUD = null;
 async function api(method, path, body, raw) {
+  if (CLOUD) {
+    const r = await CLOUD.handle(method, path, body, raw);
+    if (r) {
+      if (r.status && r.status >= 400) throw Object.assign(new Error('api'), { errors: r.errors || ['エラーが発生しました'], log: r.log });
+      return r;
+    }
+  }
   const opts = { method, headers: { 'x-admin': '1' } };
   if (raw) { opts.body = raw; opts.headers['content-type'] = 'application/octet-stream'; }
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['content-type'] = 'application/json'; }
   const res = await fetch(path, opts);
   const json = await res.json().catch(() => ({ errors: [`サーバーからの応答を読めませんでした（${res.status}）`] }));
+  if (res.status === 401 && json.login) { location.href = '/api/login'; await new Promise(() => {}); }
   if (!res.ok) throw Object.assign(new Error('api'), { errors: json.errors || ['エラーが発生しました'], log: json.log });
   return json;
 }
@@ -1084,7 +1094,7 @@ async function viewPublish(v) {
   const list = st.changes.map(describeChange);
   const nothing = !list.length && !st.ahead;
   v.innerHTML = `
-    <div class="page-head"><div><h1>公開</h1><p>変更を GitHub に送信すると、数分でサイトに反映されます。</p></div></div>
+    <div class="page-head"><div><h1>公開</h1><p>${CLOUD ? '保存した内容は「下書き」として貯まっています。公開すると、下書きをまとめてサイトに反映します（数分かかります）。' : '変更を GitHub に送信すると、数分でサイトに反映されます。'}</p></div></div>
     ${nothing ? '<p>公開していない変更はありません。</p>' : `
       <section class="fs" style="gap:16px">
         <h2 class="title-l">公開される変更（${list.length}件）</h2>
@@ -1133,6 +1143,12 @@ async function showPhoneDialog() {
 
 // ---------- 起動 ----------
 try {
+  const mode = await fetch('/api/mode', { headers: { 'x-admin': '1' } }).then((r) => r.json()).catch(() => ({ mode: 'local' }));
+  if (mode.mode === 'cloud') {
+    try { CLOUD = await import('/cloud.mjs'); }
+    catch { throw Object.assign(new Error('cloud'), { errors: ['管理画面の部品を読み込めませんでした。インターネットにつながっているか確認して、開き直してください'] }); }
+    document.querySelector('.logo span').textContent = '管理画面（インターネット版）';
+  }
   await load();
   try { LANINFO = await api('GET', '/api/lan'); } catch {}
   route();

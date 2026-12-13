@@ -10,7 +10,8 @@
     "dev": "astro dev",
     "build": "astro build && pagefind --site dist",
     "preview": "astro preview",
-    "admin": "node --env-file-if-exists=.env scripts/admin/server.mjs"
+    "admin": "node --env-file-if-exists=.env scripts/admin/server.mjs",
+    "admin:deploy": "wrangler deploy -c scripts/admin/wrangler.admin.jsonc"
   },
   "dependencies": {
     "astro": "^6.0.0"

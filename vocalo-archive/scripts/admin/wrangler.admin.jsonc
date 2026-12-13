@@ -1,0 +1,23 @@
+// インターネット版の管理画面の設定（サイト本体の wrangler.jsonc とは別の Worker）
+// デプロイ: npx wrangler deploy -c scripts/admin/wrangler.admin.jsonc
+{
+  "name": "vocaloidlost-admin",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "GITHUB_REPO": "vocaloidlost-alt/vocalo-archive",
+    "BASE_DIR": "vocalo-archive",
+    "MAIN_BRANCH": "main",
+    "DRAFT_BRANCH": "admin-draft",
+    // （任意）パスワードの代わりに Cloudflare Access を使う場合だけ書き換える
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    // R2 を設定したら、音源の公開URLを入れて、下の r2_buckets の行の // を外す
+    "PUBLIC_AUDIO_BASE": ""
+  }
+  // ,"r2_buckets": [{ "binding": "AUDIO", "bucket_name": "vocaloidlost-audio" }]
+}

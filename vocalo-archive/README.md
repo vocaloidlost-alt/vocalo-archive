@@ -64,6 +64,40 @@ Mac などでは `npm run admin` で開きます。黒い画面（cmd）は、�
 - QR コードのアドレスには、ほかの人が開けないようにする「鍵」が含まれています。人に教えないでください
 - 鍵を変えたいときは、`node_modules/.cache/vocalo-admin-key` を削除してから起動し直します（スマホで開き直す必要があります）
 
+### 外出先から使う（インターネット版の管理画面）
+
+パソコンを使わずに、スマホのブラウザだけで「編集 → 保存 → 公開」までできる管理画面です。画面と使い方はパソコン版と同じです。
+
+- 「保存」した内容は、GitHub の **下書き用のブランチ（admin-draft）** に貯まります。この時点ではサイトは変わりません
+- 「公開」を押すと、下書きをまとめて本番（main）に反映し、Cloudflare がサイトをビルドし直します
+- スマホで下書きして、パソコンで続きを編集して公開する（またはその逆）こともできます。パソコン版の管理画面は、起動時と公開時に GitHub の最新の内容を自動で取り込みます
+- 音源のアップロードは、R2 を設定したら使えます（`scripts/admin/wrangler.admin.jsonc` の `r2_buckets` と `PUBLIC_AUDIO_BASE`）
+
+#### 最初の設定（一度だけ・パソコンで）
+
+1. **GitHub のアクセストークンを作る**（リポジトリの持ち主のアカウントで）
+   - GitHub の右上のアイコン → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
+   - Token name：わかりやすい名前（例：vocalo-archive-admin）
+   - Expiration：有効期限（切れたら作り直して、手順 3 の GITHUB_TOKEN を入れ替える）
+   - Repository access：**Only select repositories** で `vocalo-archive` だけを選ぶ
+   - Permissions → Repository permissions → **Contents** を **Read and write** にする
+   - 作成したトークンは一度しか表示されないので、すぐにコピーしておく
+2. **Cloudflare に管理画面用の Worker を作る**
+   - Workers & Pages → 作成（Create application）→ Continue with GitHub → `vocalo-archive` を選ぶ
+   - Project name：`vocaloidlost-admin`
+   - Build command：空欄
+   - Deploy command：`npx wrangler deploy -c scripts/admin/wrangler.admin.jsonc`
+   - Root directory（詳細設定の中）：`vocalo-archive`
+3. **合言葉を入れる**：作った `vocaloidlost-admin` → Settings → Variables and Secrets → Add で、種類を **Secret** にして次の2つを追加する
+   - `GITHUB_TOKEN`：手順 1 のトークン
+   - `ADMIN_PASSWORD`：管理画面のパスワード。**20文字以上の、ほかで使っていないもの**にする（パスワード管理アプリで作るのがおすすめ）
+4. **下書きでビルドが走らないようにする**：`vocaloidlost-wiki` と `vocaloidlost-admin` の両方で、Settings → Build → Branch control（ブランチの設定）を開き、本番ブランチ（main）以外のビルド（non-production branch builds）を**オフ**にする。オンのままだと、下書きを保存するたびにビルドが走る
+5. `https://vocaloidlost-admin.<アカウント名>.workers.dev` を開き、パスワードでログインする。スマホではホーム画面に追加しておくと便利
+
+管理画面の作りを更新したときは、パソコンから公開（push）すると、Cloudflare が自動で入れ替えます。
+
+（任意）パスワードの代わりに Cloudflare Access（メールに届くコードでのログイン）も使えます。Access を設定したら、`scripts/admin/wrangler.admin.jsonc` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` を書き換えます。
+
 ファイルを直接編集してもかまいません。管理画面は開き直すと最新の内容を読み込みます。
 
 ### 曲ファイルの項目
