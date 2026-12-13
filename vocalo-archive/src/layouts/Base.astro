@@ -16,7 +16,11 @@ const nav = [
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" id="vp" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      // 「PC版の表示」を選んでいたら、スマホでも PC と同じ幅（1280px）で表示する
+      try { if (localStorage.getItem('view') === 'pc') { document.getElementById('vp').setAttribute('content', 'width=1280'); document.documentElement.dataset.view = 'pc'; } } catch {}
+    </script>
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta property="og:title" content={fullTitle} />
@@ -44,10 +48,29 @@ const nav = [
       <slot />
     </main>
     <footer class="site-footer">
-      <div class="wrap">
+      <div class="wrap foot">
+        <button type="button" class="view-toggle" data-view-toggle hidden>
+          <Icon name="monitor" size={20} /><span data-view-label>PC版の表示に切り替える</span>
+        </button>
         <p class="label">{SITE_NAME}</p>
       </div>
     </footer>
+    <script is:inline>
+      // スマホなど画面の小さい端末でだけ、表示の切り替えボタンを出す
+      (() => {
+        const btn = document.querySelector('[data-view-toggle]');
+        if (!btn) return;
+        const small = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+        const pc = document.documentElement.dataset.view === 'pc';
+        if (!small && !pc) return;
+        btn.hidden = false;
+        btn.querySelector('[data-view-label]').textContent = pc ? 'スマホ版の表示に戻す' : 'PC版の表示に切り替える';
+        btn.addEventListener('click', () => {
+          try { pc ? localStorage.removeItem('view') : localStorage.setItem('view', 'pc'); } catch {}
+          location.reload();
+        });
+      })();
+    </script>
   </body>
 </html>
 
@@ -63,4 +86,8 @@ const nav = [
   .search:focus-within { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }
   main { padding-bottom: var(--s12); }
   .site-footer { border-top: 1px solid var(--rule); padding-block: var(--s4); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; justify-content: space-between; }
+  .view-toggle { display: inline-flex; align-items: center; gap: var(--s1); min-height: 48px; padding: 0 var(--s2); border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: 700 16px 'Noto Sans JP', sans-serif; cursor: pointer; order: 2; }
+  .view-toggle[hidden] { display: none; }
+  .view-toggle:hover { background: var(--soft); }
 </style>
