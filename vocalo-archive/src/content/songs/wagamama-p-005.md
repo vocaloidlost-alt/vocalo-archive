@@ -24,6 +24,7 @@ image: "/images/songs/wagamama-p-005.jpeg"
 imageRatio: "4:3"
 vocadb: 275871
 addedAt: "2026-12-13"
+publishedAt: "2026-12-14"
 lyrics: |-
   光に照らされて、顔が世界を染める
   いつか聴いた歌も、色を失ったまま
@@ -45,7 +46,6 @@ lyrics: |-
   誰かの声に耳を塞ぐ 消えない音が、僕を掻き回して
   願いがひとつ叶うのなら 笑える時が来るまで
   眠らせて･･･
-publishedAt: "2026-12-14"
 ---
 
 
