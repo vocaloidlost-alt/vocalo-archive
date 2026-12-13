@@ -80,6 +80,8 @@ const songs = defineCollection({
         }),
       )
       .default([]),
+    // VocaDB の曲 ID（https://vocadb.net/S/<ID>）
+    vocadb: z.number().int().positive().optional(),
     // R2 上のファイル名（例: "songs/sample-01.mp3"）か、完全なURL
     audio: z.string().optional(),
     // public/ からのパス（例: "/images/songs/sample-01.webp"）

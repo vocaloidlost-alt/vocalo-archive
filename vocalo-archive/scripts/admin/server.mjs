@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, renam
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { tmpdir, networkInterfaces } from 'node:os';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import YAML from 'yaml';
 
 const ADMIN_DIR = dirname(fileURLToPath(import.meta.url));
@@ -148,6 +149,10 @@ function normalizeSong(input, producerIds, songIds, legacyId) {
   if (related.length) d.related = related;
 
   opt('audio'); opt('image');
+  if (String(input.vocadb ?? '').trim()) {
+    const v = Number(String(input.vocadb).trim());
+    if (Number.isInteger(v) && v > 0) d.vocadb = v; else e.push('VocaDB の曲 ID が正しくありません');
+  }
   d.addedAt = s('addedAt') || today();
   if (!DATE_RE.test(d.addedAt)) e.push('記録した日の形式が正しくありません');
   if (s('publishedAt')) d.publishedAt = s('publishedAt');
@@ -373,6 +378,67 @@ async function publish(message) {
   return { status: 200, log: log.join('\n') };
 }
 
+// ---- VocaDB から曲の情報を読み込む ----
+const PV_HOSTS = { NicoNicoDouga: 'ニコニコ動画', Youtube: 'YouTube', Piapro: 'piapro', SoundCloud: 'SoundCloud', Bilibili: 'bilibili', Vimeo: 'Vimeo', Bandcamp: 'Bandcamp' };
+const vocadbIdFrom = (u) => {
+  const s = String(u || '').trim();
+  if (/^\d+$/.test(s)) return Number(s);
+  try {
+    const url = new URL(s);
+    if (!/(^|\.)vocadb\.net$/.test(url.hostname)) return null;
+    const m = url.pathname.match(/\/(?:S|Song\/Details)\/(\d+)/i);
+    return m ? Number(m[1]) : null;
+  } catch { return null; }
+};
+const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
+async function vocadbGet(id, fields) {
+  const r = await fetch(`${process.env.VOCADB_API || 'https://vocadb.net'}/api/songs/${id}?fields=${fields}&lang=Japanese`, { headers: { accept: 'application/json', 'user-agent': 'vocalo-archive-admin' } });
+  if (r.status === 404) throw Object.assign(new Error('notfound'), { status: 404 });
+  if (!r.ok) throw new Error(`VocaDB ${r.status}`);
+  return r.json();
+}
+const artistName = (a) => a.artist?.name || a.name || '';
+async function vocadbSong(rawUrl) {
+  const id = vocadbIdFrom(rawUrl);
+  if (!id) return { status: 400, errors: ['VocaDB の曲のURL（https://vocadb.net/S/12345 の形）を入れてください'] };
+  let s;
+  try { s = await vocadbGet(id, 'Artists,Names,PVs'); }
+  catch (err) {
+    if (err.status === 404) return { status: 404, errors: [`VocaDB に曲 ${id} が見つかりません`] };
+    return { status: 502, errors: ['VocaDB に接続できませんでした。パソコンがインターネットにつながっているか確認してください'] };
+  }
+  const names = s.names || [];
+  const jp = names.find((n) => n.language === 'Japanese')?.value;
+  const romaji = names.find((n) => n.language === 'Romaji')?.value;
+  const artists = s.artists || [];
+  const has = (a, c) => String(a.categories || '').split(/,\s*/).includes(c);
+  const producers = [...new Set(artists.filter((a) => has(a, 'Producer')).map(artistName).filter(Boolean))];
+  const vocals = [...new Set(artists.filter((a) => has(a, 'Vocalist') && !a.isSupport).map(artistName).filter(Boolean))];
+  // 最初に投稿された動画（オリジナルの PV のうち一番古いもの）
+  const pvs = (s.pvs || []).filter((p) => p.pvType === 'Original').sort((a, b) => String(a.publishDate || '9999').localeCompare(String(b.publishDate || '9999')));
+  const pv = pvs[0];
+  const out = {
+    vocadb: id,
+    title: jp || s.defaultName || s.name || '',
+    romaji: romaji && romaji !== (jp || s.defaultName) ? romaji : '',
+    producers, vocals,
+    posted: day(pv?.publishDate) || day(s.publishDate),
+    host: pv ? PV_HOSTS[pv.service] || pv.service : '',
+    originalId: pv?.pvId || '',
+    originalUrl: pv?.url || '',
+    pvDisabled: Boolean(pv?.disabled),
+    songType: s.songType || '',
+    original: null,
+  };
+  if (s.originalVersionId) {
+    try {
+      const o = await vocadbGet(s.originalVersionId, 'Artists');
+      out.original = { vocadb: s.originalVersionId, title: o.name || o.defaultName || '', author: (o.artists || []).filter((a) => has(a, 'Producer')).map(artistName).join('、') };
+    } catch { out.original = { vocadb: s.originalVersionId, title: '', author: '' }; }
+  }
+  return { status: 200, song: out };
+}
+
 // ---- アップロード ----
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -438,15 +504,47 @@ function serveFile(res, file) {
 
 let PORT = Number(process.env.ADMIN_PORT) || 4322;
 
+// ---- スマホから使うモード（ADMIN_LAN=1）----
+// 同じ Wi-Fi のスマホから開けるようにする。パソコン以外からのアクセスには「鍵」が必要
+const LAN = process.env.ADMIN_LAN === '1';
+const lanIps = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+const KEY_FILE = join(ROOT, 'node_modules/.cache/vocalo-admin-key');
+function loadKey() {
+  try { const k = readFileSync(KEY_FILE, 'utf8').trim(); if (k.length >= 20) return k; } catch {}
+  const k = randomBytes(18).toString('base64url');
+  mkdirSync(dirname(KEY_FILE), { recursive: true });
+  writeFileSync(KEY_FILE, k);
+  return k;
+}
+const KEY = LAN ? loadKey() : '';
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+const cookieKey = (req) => (req.headers.cookie || '').split(/;\s*/).map((c) => c.split('=')).find(([k]) => k === 'admin_key')?.[1] || '';
+const lanUrls = () => lanIps().map((ip) => `http://${ip}:${PORT}/?key=${KEY}`);
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const path = decodeURIComponent(url.pathname);
 
-    // 別のサイトからの書き込みを防ぐ（専用ヘッダーがあるリクエストだけ受け付ける）
+    // パソコン以外（スマホなど）からは、鍵を確認する
+    if (!isLocal(req)) {
+      if (!LAN) return send(res, 403, 'forbidden', 'text/plain');
+      const k = url.searchParams.get('key');
+      if (k && same(k, KEY)) {
+        res.writeHead(302, { location: '/', 'set-cookie': `admin_key=${KEY}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+        return res.end();
+      }
+      if (!same(cookieKey(req), KEY)) {
+        return send(res, 401, '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;padding:24px;line-height:1.7"><h1 style="font-size:20px">開けませんでした</h1><p>パソコンの管理画面の「スマホで開く」に表示される QR コードから開いてください。</p></body>', 'text/html; charset=utf-8');
+      }
+    }
+
+    // 別のサイトからの書き込みを防ぐ（専用ヘッダーがあり、このサーバーあてのリクエストだけ受け付ける）
     if (req.method !== 'GET') {
-      const host = req.headers.host || '';
-      if (req.headers['x-admin'] !== '1' || !/^(127\.0\.0\.1|localhost):\d+$/.test(host)) return send(res, 403, { errors: ['forbidden'] });
+      const host = (req.headers.host || '').replace(/:\d+$/, '');
+      const okHosts = ['127.0.0.1', 'localhost', ...(LAN ? lanIps() : [])];
+      if (req.headers['x-admin'] !== '1' || !okHosts.includes(host)) return send(res, 403, { errors: ['forbidden'] });
     }
 
     if (req.method === 'GET') {
@@ -462,6 +560,8 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (path === '/api/git') return send(res, 200, await gitState());
+      if (path === '/api/vocadb') { const r = await vocadbSong(url.searchParams.get('url')); return send(res, r.status, r); }
+      if (path === '/api/lan') return send(res, 200, isLocal(req) ? { enabled: LAN, urls: LAN ? lanUrls() : [] } : { enabled: false, urls: [], remote: true });
       return send(res, 404, 'not found', 'text/plain');
     }
 
@@ -496,7 +596,7 @@ function openBrowser(url) {
 }
 
 server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE' && PORT < 4340) { PORT++; server.listen(PORT, '127.0.0.1'); return; }
+  if (err.code === 'EADDRINUSE' && PORT < 4340) { PORT++; server.listen(PORT, LAN ? '0.0.0.0' : '127.0.0.1'); return; }
   console.error(err);
   process.exit(1);
 });
@@ -505,6 +605,12 @@ server.on('listening', () => {
   console.log(`\n管理画面: ${url}`);
   console.log('終了するときは、この画面で Ctrl + C を押すか、ウィンドウを閉じてください。\n');
   if (!R2_BUCKET || !AUDIO_BASE) console.log('（R2 が未設定のため、音源のアップロードは使えません）\n');
+  if (LAN) {
+    console.log('スマホから使うモードで起動しました。同じ Wi-Fi のスマホから開けます。');
+    console.log('パソコンの管理画面の右上「スマホで開く」の QR コードを、スマホで読み取ってください。');
+    if (!lanIps().length) console.log('（Wi-Fi などのネットワークが見つかりません。パソコンがネットワークにつながっているか確認してください）');
+    console.log('初めて起動したときに Windows のファイアウォールの確認が出たら、「プライベート ネットワーク」で許可してください。\n');
+  }
   openBrowser(url);
 });
-server.listen(PORT, '127.0.0.1');
+server.listen(PORT, LAN ? '0.0.0.0' : '127.0.0.1');

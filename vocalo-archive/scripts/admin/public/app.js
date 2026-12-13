@@ -20,6 +20,7 @@ const ICONS = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
   external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
 };
 const icon = (n, size = 20) => `<svg class="icon" style="width:${size}px;height:${size}px" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -35,6 +36,7 @@ async function api(method, path, body, raw) {
 }
 
 let D = null;
+let LANINFO = { enabled: false, urls: [] };
 let dirty = false;
 const load = async () => { D = await api('GET', '/api/data'); };
 const pById = (id) => D.producers.find((p) => p.id === id);
@@ -214,7 +216,9 @@ function renderNav(view) {
     ['todo', '未入力', todoCount()],
     ['publish', '公開', null],
   ];
-  $('#nav').innerHTML = items.map(([k, l, n]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== null ? `<span class="count">${n}</span>` : ''}</a>`).join('');
+  $('#nav').innerHTML = items.map(([k, l, n]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${l}${n !== null ? `<span class="count">${n}</span>` : ''}</a>`).join('')
+    + (LANINFO.enabled ? `<button type="button" class="btn btn-sm" id="open-phone">${icon('phone', 16)}スマホで開く</button>` : '');
+  $('#open-phone')?.addEventListener('click', showPhoneDialog);
   document.querySelector('.logo').firstChild.textContent = D.siteName || '管理画面';
 }
 
@@ -319,6 +323,12 @@ function viewSongForm(v, id, presetP) {
     <div id="errors" hidden></div>
     <div class="notice warn" id="dups" hidden></div>
     <form class="form" id="f" novalidate>
+      <fieldset class="fs"><legend>VocaDBから読み込む</legend>
+        ${field('VocaDBの曲のURL', `<input type="url" id="vdb-url" value="${d.vocadb ? `https://vocadb.net/S/${d.vocadb}` : ''}" placeholder="https://vocadb.net/S/12345">`, { hint: '貼り付けると自動で読み込み、取り込める内容を下に表示します。' })}
+        <div><button type="button" class="btn btn-sm" id="vdb-load">読み込む</button></div>
+        <div id="vdb-result" aria-live="polite"></div>
+        <input type="hidden" name="vocadb" value="${esc(d.vocadb ?? '')}">
+      </fieldset>
       <fieldset class="fs"><legend>曲名とボカロP</legend>
         ${field('曲名', text('title', d.title), { req: true })}
         <div class="field"><span class="label">ボカロP<span class="req">必須</span></span>
@@ -421,9 +431,9 @@ function viewSongForm(v, id, presetP) {
       <div class="sticky-actions">
         <div class="left">
           <button type="submit" class="btn btn-primary">${icon('save')}保存</button>
-          <button type="button" class="btn" id="preview">${icon('eye')}プレビュー</button>
+          <button type="button" class="btn" id="preview">${icon('eye')}<span class="btn-t">プレビュー</span></button>
         </div>
-        <div class="right">${song ? `<button type="button" class="btn btn-danger" id="del">${icon('trash')}削除</button>` : ''}</div>
+        <div class="right">${song ? `<button type="button" class="btn btn-danger" id="del">${icon('trash')}<span class="btn-t">削除</span></button>` : ''}</div>
       </div>
     </form>`;
 
@@ -488,9 +498,11 @@ function viewSongForm(v, id, presetP) {
     const ourl = f.elements.originalUrl.value.trim();
     const ps = $$('[name="producer"]:checked', f).map((i) => i.value);
     const hits = [];
+    const vdb = f.elements.vocadb.value;
     for (const s of D.songs) {
       if (s.id === song?.id) continue;
-      if (oid && s.data.originalId === oid) hits.push(`動画ID「${oid}」が「${s.data.title}」と同じです`);
+      if (vdb && String(s.data.vocadb) === vdb) hits.push(`VocaDBの同じ曲が「${s.data.title}」（${pNames(s.data.producers)}）として登録されています`);
+      else if (oid && s.data.originalId === oid) hits.push(`動画ID「${oid}」が「${s.data.title}」と同じです`);
       else if (ourl && s.data.originalUrl === ourl) hits.push(`元のURLが「${s.data.title}」と同じです`);
       else if (title && s.data.title.trim().toLowerCase() === title && (!ps.length || ps.some((p) => s.data.producers?.includes(p)))) hits.push(`同じ曲名の曲がすでにあります：「${s.data.title}」（${pNames(s.data.producers)}）`);
     }
@@ -499,6 +511,86 @@ function viewSongForm(v, id, presetP) {
     box.innerHTML = hits.length ? `<h2>${icon('alert')}重複していないか確認してください</h2><ul>${hits.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : '';
   }
   checkDups();
+
+  // ---- VocaDB から読み込む ----
+  const norm = (x) => String(x || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
+  const matchP = (name) => D.producers.find((p) => [p.data.name, ...(p.data.aliases || [])].some((x) => norm(x) === norm(name)));
+  let vdb = null;
+  let vdbTimer;
+  async function loadVocadb() {
+    const u = $('#vdb-url').value.trim();
+    if (!u) return;
+    $('#vdb-result').innerHTML = '<p class="hint">VocaDB から読み込んでいます…</p>';
+    try {
+      const r = await api('GET', `/api/vocadb?url=${encodeURIComponent(u)}`);
+      vdb = r.song;
+      drawVocadb();
+    } catch (err) { vdb = null; $('#vdb-result').innerHTML = errorBox(err.errors, '読み込めませんでした'); }
+  }
+  function drawVocadb() {
+    const v = vdb;
+    const cur = (n) => f.elements[n]?.value.trim() ?? '';
+    const curP = $$('[name="producer"]:checked', f).map((i) => i.value);
+    const matched = v.producers.map((n) => ({ n, p: matchP(n) }));
+    const pIds = [...new Set(matched.filter((m) => m.p).map((m) => m.p.id))];
+    const relType = v.original ? (v.songType === 'Cover' ? '原曲' : 'リメイク元') : '';
+    const relSong = v.original ? D.songs.find((s) => s.data.vocadb === v.original.vocadb) : null;
+    const rows = [
+      ['title', '曲名', v.title, cur('title')],
+      ['romaji', 'ローマ字表記', v.romaji, cur('romaji')],
+      ['producers', 'ボカロP', pIds.map((id) => pById(id).data.name).join('、'), curP.map((id) => pById(id)?.data.name ?? id).join('、'), pIds.length ? null : '照らし合わせられるボカロPがいません'],
+      ['vocals', '使用音源', v.vocals.join('、'), multiValues(f, 'vocals').join('、')],
+      ['posted', '投稿日', v.posted, cur('posted')],
+      ['host', '投稿先', v.host, cur('host')],
+      ['originalId', '元の動画ID', v.originalId, cur('originalId'), v.pvDisabled ? 'VocaDB では「この動画は見られない」とされています' : ''],
+      ['originalUrl', '元のURL', v.originalUrl, cur('originalUrl')],
+      ['related', `関連する曲（${relType}）`, v.original ? `${v.original.title || `VocaDB ${v.original.vocadb}`}${v.original.author ? `（${v.original.author}）` : ''}${relSong ? ' ※このWikiの曲とつなぐ' : ''}` : '', ''],
+    ].filter(([, , val]) => val);
+    const unmatched = matched.filter((m) => !m.p).map((m) => m.n);
+    $('#vdb-result').innerHTML = `
+      <div class="notice">
+        <h2>VocaDB の曲 ${v.vocadb}「${esc(v.title)}」</h2>
+        <p class="hint" style="color:var(--mute);font-size:14px">チェックを入れた項目を入れます。空欄の項目には最初からチェックが入っています。入力済みの項目は、チェックを入れると上書きします。</p>
+        <table class="list vdb"><thead><tr><th>入れる</th><th>項目</th><th>VocaDB の内容</th><th>今の内容</th></tr></thead><tbody>
+        ${rows.map(([k, l, val, now, note]) => `<tr>
+          <td><input type="checkbox" class="vdb-ck" data-k="${k}" aria-label="${esc(l)}を入れる" ${!now || now === val ? 'checked' : ''}></td>
+          <td>${esc(l)}</td>
+          <td>${esc(val)}${note ? `<span class="sub">${esc(note)}</span>` : ''}</td>
+          <td>${now ? esc(now) : '<span class="sub">空欄</span>'}${now && now !== val && k !== 'related' ? '<span class="sub">チェックすると上書き</span>' : ''}</td></tr>`).join('')}
+        </tbody></table>
+        ${unmatched.length ? `<div class="vdb-new"><p>このWikiにまだ登録されていないボカロP：</p><div class="actions">${unmatched.map((n) => `<button type="button" class="btn btn-sm" data-addp="${esc(n)}">${icon('plus', 16)}「${esc(n)}」を追加</button>`).join('')}</div></div>` : ''}
+        <div class="actions"><button type="button" class="btn btn-primary btn-sm" id="vdb-apply">この内容で入れる</button></div>
+      </div>`;
+    $$('[data-addp]', $('#vdb-result')).forEach((b) => b.addEventListener('click', () => quickAddProducer(() => { drawVocadb(); }, b.dataset.addp)));
+    $('#vdb-apply').addEventListener('click', () => applyVocadb(pIds, relType, relSong));
+  }
+  function applyVocadb(pIds, relType, relSong) {
+    const v = vdb;
+    const on = (k) => $(`.vdb-ck[data-k="${k}"]`)?.checked;
+    for (const k of ['title', 'romaji', 'posted', 'host', 'originalId', 'originalUrl']) if (on(k)) f.elements[k].value = v[k];
+    if (on('producers')) { $('#pchoices').innerHTML = producerChoices(pIds); updateNo(); }
+    if (on('vocals')) {
+      const box = $('[data-multi="vocals"]', f);
+      $$('.item', box).forEach((i) => i.remove());
+      for (const x of v.vocals) $('input', box).insertAdjacentHTML('beforebegin', multiItem(x));
+    }
+    if (on('related') && v.original) {
+      const title = v.original.title || relSong?.data.title || '';
+      const exists = $$('[data-related]', f).some((row) => $('[name="r-title"]', row).value === title);
+      if (!exists) {
+        $('#related').insertAdjacentHTML('beforeend', relatedRow({ type: relType, title, author: v.original.author, song: relSong?.id, url: relSong ? '' : `https://vocadb.net/S/${v.original.vocadb}` }, song?.id));
+      }
+    }
+    f.elements.vocadb.value = v.vocadb;
+    markDirty();
+    checkDups();
+    $('#vdb-result').innerHTML = '<div class="notice" role="status"><h2>VocaDB の内容を入れました</h2><p>内容を確かめてから、下の「保存」を押してください。</p></div>';
+  }
+  $('#vdb-load').addEventListener('click', loadVocadb);
+  $('#vdb-url').addEventListener('input', () => {
+    clearTimeout(vdbTimer);
+    if (/vocadb\.net\/(S|Song\/Details)\/\d+/i.test($('#vdb-url').value)) vdbTimer = setTimeout(loadVocadb, 300);
+  });
 
   attachDrop($('#image-drop'), f.elements['image-file'], () => { $('#image-hint').innerHTML = '<b style="color:#ce0000">画像ファイルをドロップしてください。</b>'; });
   f.elements['image-file'].addEventListener('change', () => {
@@ -580,7 +672,7 @@ function collectSong(f) {
   const tags = [...$$('[name="tag"]:checked', f).map((i) => i.value), ...multiValues(f, 'newtags')];
   const pairs = (kind) => $$(`[data-${kind}]`, f).map((row) => ({ label: $(`[name="${kind}-label"]`, row).value, url: $(`[name="${kind}-url"]`, row).value }));
   return {
-    title: val('title'), page: f.elements.page.checked, no: val('no'),
+    title: val('title'), page: f.elements.page.checked, no: val('no'), vocadb: val('vocadb'),
     reading: val('reading'), romaji: val('romaji'),
     producers: $$('[name="producer"]:checked', f).map((i) => i.value),
     vocals: multiValues(f, 'vocals'),
@@ -633,6 +725,7 @@ function previewHtml(d) {
   <div><div class="label">発掘状況</div>${d.status ? digLabel(d.status) : '（未選択）'}</div></div>
   <dl><div><dt>投稿先</dt><dd>${esc(d.host || '不明')}${d.originalId ? ` <span class="mono">${esc(d.originalId)}</span>` : ''}</dd></div>
   <div><dt>削除理由</dt><dd>${esc(d.reason || '不明')}${d.reasonSource ? `<span class="src">出典：${esc(d.reasonSource)}</span>` : ''}</dd></div>
+  ${d.vocadb ? `<div><dt>VocaDB</dt><dd><a href="#">vocadb.net/S/${esc(d.vocadb)}</a></dd></div>` : ''}
   ${src.length ? `<div><dt>発掘元</dt><dd><ul class="plain">${src.map((s) => `<li>${s.url ? `<a href="#">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul></dd></div>` : ''}
   ${d.tags.length ? `<div><dt>タグ</dt><dd>${d.tags.map(esc).join('、')}</dd></div>` : ''}${rel}
   </dl></div>
@@ -655,7 +748,7 @@ const PROFILE_TEMPLATE = `〇〇年から〇〇年まで〇〇を中心に活動
 
 **楽曲状況**`;
 
-function quickAddProducer(onAdded) {
+function quickAddProducer(onAdded, presetName = '') {
   openDialog('新しいボカロPを追加', `
     <div id="qp-errors" hidden></div>
     <form id="qp" class="form" style="gap:24px" novalidate>
@@ -671,7 +764,7 @@ function quickAddProducer(onAdded) {
     if (e.target.name === 'reading' && !touched) f.elements.id.value = uniqueId(toRomaji(f.elements.reading.value), taken);
     if (e.target.name === 'id') { touched = true; f.elements.id.value = f.elements.id.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); }
   });
-  f.elements.name.focus();
+  if (presetName) { f.elements.name.value = presetName; f.elements.reading.focus(); } else f.elements.name.focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -773,7 +866,7 @@ function viewProducerForm(v, id) {
       </fieldset>
       <div class="sticky-actions">
         <div class="left"><button type="submit" class="btn btn-primary">${icon('save')}保存</button></div>
-        <div class="right">${p ? `<button type="button" class="btn btn-danger" id="del" ${songs.length ? 'disabled aria-describedby="del-note"' : ''}>${icon('trash')}削除</button>` : ''}</div>
+        <div class="right">${p ? `<button type="button" class="btn btn-danger" id="del" ${songs.length ? 'disabled aria-describedby="del-note"' : ''}>${icon('trash')}<span class="btn-t">削除</span></button>` : ''}</div>
       </div>
       ${p && songs.length ? '<p class="hint" id="del-note" style="color:var(--mute);font-size:14px;margin-top:-32px">曲が登録されているボカロPは削除できません。先に曲を削除するか、別のボカロPに付け替えてください。</p>' : ''}
     </form>
@@ -977,9 +1070,30 @@ async function viewPublish(v) {
   });
 }
 
+// ---------- スマホで開く ----------
+function loadScript(src) {
+  return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s); });
+}
+async function showPhoneDialog() {
+  const urls = LANINFO.urls;
+  openDialog('スマホで開く', urls.length ? `
+    <p>スマホを、このパソコンと同じ Wi-Fi につないでから、カメラで QR コードを読み取ってください。一度開けば、次からはブックマークから開けます。</p>
+    <div id="qr" style="margin:24px 0;width:240px;height:240px"></div>
+    <p class="label">QR コードが読めないときは、このアドレスを入力</p>
+    ${urls.map((u) => `<p class="mono" style="overflow-wrap:anywhere;font-size:14px">${esc(u)}</p>`).join('')}
+    <p class="hint" style="color:var(--mute);font-size:14px;margin-top:16px">このアドレスには、ほかの人が開けないようにするための鍵が含まれています。人に教えないでください。開けないときは、Windows のファイアウォールで Node.js が「プライベート ネットワーク」で許可されているか確認してください。</p>`
+    : '<p>このパソコンのネットワークのアドレスが見つかりません。Wi-Fi につながっているか確認してください。</p>');
+  if (!urls.length) return;
+  try {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js');
+    new window.QRCode($('#qr'), { text: urls[0], width: 240, height: 240, correctLevel: window.QRCode.CorrectLevel.M });
+  } catch { $('#qr').outerHTML = '<p class="hint">QR コードを表示できませんでした（インターネットにつながっていない可能性があります）。下のアドレスを入力してください。</p>'; }
+}
+
 // ---------- 起動 ----------
 try {
   await load();
+  try { LANINFO = await api('GET', '/api/lan'); } catch {}
   route();
 } catch (err) {
   $('#view').innerHTML = errorBox(err.errors || [String(err)], '管理画面を開けませんでした');

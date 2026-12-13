@@ -134,3 +134,23 @@ pre.log { background: var(--soft); border-radius: 8px; padding: var(--s2); font-
 .drop.over { border-color: var(--ink); background: #fffbe8; }
 .drop span { color: var(--mute); font-size: 16px; }
 #image-preview[hidden] { display: none; }
+
+/* スマホ */
+@media (max-width: 600px) {
+  .top { position: static; }
+  .bar { padding-block: var(--s1); gap: 0 var(--s2); }
+  #nav { gap: 0 var(--s2); }
+  main { padding-block: var(--s4) var(--s12); }
+  .page-head h1 { font-size: 28px; }
+  .sticky-actions { flex-wrap: nowrap; padding-block: var(--s1); }
+  .sticky-actions .left, .sticky-actions .right { flex-wrap: nowrap; }
+  .sticky-actions .btn { padding: 0 var(--s2); }
+  .sticky-actions .btn-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sticky-actions .btn-primary .btn-t { position: static; width: auto; height: auto; clip: auto; }
+  .sticky-actions #preview, .sticky-actions #del { width: 48px; justify-content: center; padding: 0; }
+  #dlg-body { padding: var(--s2); }
+}
+@media (hover: none) { .drop span { display: none; } .drop { min-height: 0; border-style: solid; } }
+table.vdb td { font-size: 15px; }
+table.vdb input[type='checkbox'] { width: 24px; height: 24px; accent-color: #1a1a1c; }
+.vdb-new { border-top: 1px solid var(--rule); padding-top: var(--s2); }

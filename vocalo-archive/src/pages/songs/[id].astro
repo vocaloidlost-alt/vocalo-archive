@@ -68,6 +68,12 @@ const lyrics = d.lyrics?.trim();
                 <dd><ul class="plain">{d.sources.map((s) => <li>{s.url ? <a href={s.url} rel="noopener">{s.label}</a> : s.label}</li>)}</ul></dd>
               </div>
             )}
+            {d.vocadb && (
+              <div>
+                <dt>VocaDB</dt>
+                <dd><a href={`https://vocadb.net/S/${d.vocadb}`} rel="noopener">vocadb.net/S/{d.vocadb}</a></dd>
+              </div>
+            )}
             {d.tags.length > 0 && (
               <div>
                 <dt>タグ</dt>
