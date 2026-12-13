@@ -6,7 +6,7 @@ aliases:
   - "刹那MADrimixP"
 activeFrom: "2012-04"
 activeTo: "2012-07"
-activity: "引退"
+activity: "更新停止"
 icon: "/images/producers/gum.jpeg"
 links:
   - label: "ニコニコ動画"
