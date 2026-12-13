@@ -7,7 +7,7 @@ const { songs } = await loadAll();
 // ボカロP（読みの五十音順）ごとにまとめ、その中は番号順
 const rows = [...songs].sort((a, b) => (a.producers[0]?.data.reading ?? '').localeCompare(b.producers[0]?.data.reading ?? '', 'ja') || songOrder(a.song, b.song));
 ---
-<Base title="楽曲一覧" current="songs">
+<Base title="楽曲一覧" current="songs" crumbs={[{ label: '楽曲一覧' }]}>
   <section class="wrap hero">
     <h1 class="title-xl">楽曲一覧</h1>
     <p class="lead">記録しているすべての削除された楽曲です。発掘状況・ボカロP・音源・投稿年・タグで絞り込めます。</p>

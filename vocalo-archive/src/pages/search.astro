@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 ---
-<Base title="検索" current="search">
+<Base title="検索" current="search" crumbs={[{ label: '検索' }]}>
   <section class="wrap hero">
     <h1 class="title-xl">検索</h1>
     <form class="bigsearch" action="/search/" method="get" role="search" data-form>

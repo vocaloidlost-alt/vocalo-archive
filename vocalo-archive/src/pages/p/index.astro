@@ -8,7 +8,7 @@ const { producers, songs } = await loadAll();
 const list = producers.map((p) => { const rows = songsOf(songs, p.id); return { p, n: rows.length, span: activeSpan(p, rows) }; });
 const countOf = (a: string) => producers.filter((p) => p.data.activity === a).length;
 ---
-<Base title="ボカロP一覧" current="p">
+<Base title="ボカロP一覧" current="p" crumbs={[{ label: 'ボカロP一覧' }]}>
   <section class="wrap hero">
     <h1 class="title-xl">ボカロP一覧</h1>
     <p class="lead">読みの五十音順です。</p>

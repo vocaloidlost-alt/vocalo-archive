@@ -8,16 +8,17 @@
 */
 :root {
   color-scheme: light;
-  --bg: #fff;
+  --bg: #f4f5f7;
   --ink: #1a1a1c;
   --mute: #4d4d4d;
-  --rule: #959595;
-  --soft: #f2f2f2;
+  --rule: #8a8a8e;
+  --soft: #e6e8ec;
   --hi: #ffd43d;
   --link: #0017c1;
   --link-h: #00118f;
   --visited: #5c10be;
-  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 48px; --s8: 64px; --s12: 96px;
+  /* 余白は詰め気味（すべて 8 の倍数） */
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 32px; --s8: 40px; --s12: 56px;
 }
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
 html { scroll-padding-top: var(--s3); }
@@ -25,20 +26,22 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 17px/1.7 'Noto Sans JP', sans-serif;
+  font: 400 17px/1.6 'Noto Sans JP', sans-serif;
   letter-spacing: 0.02em;
   overflow-x: clip;
   text-spacing-trim: trim-start;
 }
-a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+/* リンクの下線はマウスを乗せたときだけ。文章の中のリンクは見分けやすいように常に下線を出す */
+a { color: var(--link); text-decoration: none; text-underline-offset: 3px; }
 a:visited { color: var(--visited); }
-a:hover { color: var(--link-h); text-decoration-thickness: 3px; }
+a:hover { color: var(--link-h); text-decoration: underline; text-decoration-thickness: 3px; }
+.prose a { text-decoration: underline; }
 :focus-visible { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }
 img { max-width: 100%; height: auto; display: block; }
 h1, h2, h3, p { margin: 0; }
 mark { background: linear-gradient(transparent 55%, var(--hi) 55%); color: inherit; }
 
-.wrap { max-width: 1136px; margin: 0 auto; padding-inline: clamp(16px, 4vw, 48px); }
+.wrap { max-width: 1400px; margin: 0 auto; padding-inline: clamp(16px, 4vw, 48px); }
 .label { font-size: 14px; line-height: 1.5; color: var(--mute); font-weight: 700; }
 .mono { font-family: 'Noto Sans Mono', monospace; letter-spacing: 0; }
 .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }

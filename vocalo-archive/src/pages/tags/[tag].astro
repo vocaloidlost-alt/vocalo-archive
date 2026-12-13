@@ -12,9 +12,8 @@ export async function getStaticPaths() {
 interface Props { tag: string; rows: SongRow[] }
 const { tag, rows } = Astro.props;
 ---
-<Base title={`タグ：${tag}`} current="tags">
+<Base title={`タグ：${tag}`} current="tags" crumbs={[{ label: 'タグ一覧', href: '/tags/' }, { label: tag }]}>
   <section class="wrap hero">
-    <div class="label"><a href="/tags/">タグ</a></div>
     <h1 class="title-xl">{tag}</h1>
   </section>
   <section class="wrap section-sm">

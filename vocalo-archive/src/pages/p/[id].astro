@@ -17,7 +17,7 @@ const { p, rows } = Astro.props;
 const { Content } = await render(p);
 const span = activeSpan(p, rows);
 ---
-<Base title={p.data.name} description={`${p.data.name}の削除された楽曲の記録`} current="p">
+<Base title={p.data.name} description={`${p.data.name}の削除された楽曲の記録`} current="p" crumbs={[{ label: 'ボカロP一覧', href: '/p/' }, { label: p.data.name }]}>
   <article data-pagefind-body>
     <section class="wrap hero">
       <div class="hb">

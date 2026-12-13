@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Player from '../../components/Player.astro';
 import Status from '../../components/Status.astro';
 import Icon from '../../components/Icon.astro';
-import { loadAll, fmtDate, year, audioUrl, embedUrl, type SongRow } from '../../lib/data';
+import { loadAll, fmtDate, year, audioUrl, embedUrl, postsOf, type SongRow } from '../../lib/data';
 
 export async function getStaticPaths() {
   const { songs } = await loadAll();
@@ -23,6 +23,7 @@ const pIds = new Set(producers.map((p) => p.id));
 const others = all.filter((r) => r.song.id !== song.id && r.producers.some((p) => pIds.has(p.id)));
 const pageIds = new Set(all.filter((r) => r.song.data.page).map((r) => r.song.id));
 const lyrics = d.lyrics?.trim();
+const posts = postsOf(d);
 const videos = d.videos.map((v) => ({ ...v, embed: embedUrl(v.url) }));
 // 関連リンク。VocaDB の曲 ID があれば先頭に出す（同じ URL が登録されていれば二重にしない）
 const vocadbUrl = d.vocadb ? `https://vocadb.net/S/${d.vocadb}` : undefined;
@@ -31,7 +32,7 @@ const links = [
   ...d.links.filter((l) => !d.vocadb || !new RegExp(`vocadb\\.net/(S|Song/Details)/${d.vocadb}(\\D|$)`, 'i').test(l.url)),
 ];
 ---
-<Base title={`${d.title}（${pNames}）`} description={`${pNames}の削除された楽曲「${d.title}」の記録`} current="songs">
+<Base title={`${d.title}（${pNames}）`} description={`${pNames}の削除された楽曲「${d.title}」の記録`} current="songs" crumbs={[...(producers[0] ? [{ label: producers[0].data.name, href: `/p/${producers[0].id}/` }] : []), { label: d.title }]}>
   <article data-pagefind-body>
     <section class="wrap hero">
       <div class="by">
@@ -60,8 +61,17 @@ const links = [
             <div>
               <dt>投稿先</dt>
               <dd>
-                {d.host ? (d.originalUrl ? <a href={d.originalUrl} rel="noopener">{d.host}</a> : d.host) : '不明'}
-                {d.originalId && <span class="mono"> {d.originalId}</span>}
+                {posts.length ? (
+                  <ul class="posts">
+                    {posts.map((p) => (
+                      <li>
+                        {p.url ? <a href={p.url} rel="noopener" class:list={{ gone: p.state === '削除済み' }}>{p.host}</a> : <span class:list={{ gone: p.state === '削除済み' }}>{p.host}</span>}
+                        {p.id && <span class="mono">{p.id}</span>}
+                        <span class:list={['pst', { gone: p.state === '削除済み' }]}>{p.state}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : '不明'}
               </dd>
             </div>
             {d.sources.length > 0 && (
@@ -159,6 +169,10 @@ const links = [
   dt { font-size: 14px; font-weight: 700; color: var(--mute); line-height: 1.5; }
   dd { margin: 0; font-size: 16px; }
   .plain { list-style: none; margin: 0; padding: 0; }
+  .posts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+  .posts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s1); }
+  .pst { font-size: 14px; font-weight: 700; padding: 0 var(--s1); border: 1px solid currentColor; border-radius: 8px; color: var(--mute); }
+  .gone, a.gone:visited { color: #767676; text-decoration: line-through; }
   .videos { display: grid; gap: var(--s4); margin-top: var(--s4); }
   .videos.first { margin-top: 0; }
   figure { margin: 0; }
@@ -184,5 +198,6 @@ const links = [
   .others .label { display: block; font-weight: 400; }
   .tags-sec { margin-top: var(--s8); padding-top: var(--s3); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
   .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
-  .tags a { display: inline-flex; align-items: center; min-height: 44px; }
+  .tags a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--s2); border-radius: 999px; border: 1px solid var(--rule); background: var(--soft); color: var(--ink); text-decoration: none; }
+  .tags a:hover { border-color: var(--ink); text-decoration: none; }
 </style>

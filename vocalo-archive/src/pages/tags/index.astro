@@ -7,7 +7,7 @@ const counts = new Map<string, number>();
 for (const r of songs) for (const t of r.song.data.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
 const tags = [...counts].sort((a, b) => a[0].localeCompare(b[0], 'ja'));
 ---
-<Base title="タグ一覧" current="tags">
+<Base title="タグ一覧" current="tags" crumbs={[{ label: 'タグ一覧' }]}>
   <section class="wrap hero">
     <h1 class="title-xl">タグ一覧</h1>
   </section>
@@ -23,7 +23,8 @@ const tags = [...counts].sort((a, b) => a[0].localeCompare(b[0], 'ja'));
 <style>
   .hero { padding-top: var(--s8); }
   .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
-  .tags li { display: flex; align-items: baseline; gap: var(--s1); }
-  .tags a { font-size: 20px; font-weight: 700; }
+  .tags li { display: flex; align-items: center; gap: var(--s1); }
+  .tags a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s2); border-radius: 999px; border: 1px solid var(--rule); background: var(--soft); color: var(--ink); font-size: 18px; font-weight: 700; text-decoration: none; }
+  .tags a:hover { border-color: var(--ink); }
   .tags .label { font-weight: 400; }
 </style>
