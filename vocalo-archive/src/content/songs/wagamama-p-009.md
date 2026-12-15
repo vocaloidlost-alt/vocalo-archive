@@ -1,6 +1,7 @@
 ---
 title: "夏の絵本"
-page: false
+page: true
+no: "009"
 reading: "なつのえほん"
 romaji: "Natsu no Ehon"
 producers:
@@ -27,10 +28,11 @@ videos:
     url: "https://www.nicovideo.jp/watch/sm15592172"
 tags:
   - "オリジナル曲"
-image: "/images/songs/wagamama-p-draft-9.jpeg"
+image: "/images/songs/wagamama-p-009.jpeg"
 imageRatio: "4:3"
 vocadb: 275879
 addedAt: "2026-12-13"
+publishedAt: "2026-12-15"
 ---
 
 
