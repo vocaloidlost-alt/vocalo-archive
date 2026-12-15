@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Status from '../components/Status.astro';
 import { loadAll, songsOf, fmtDate } from '../lib/data';
-import { SITE_NAME, SITE_DESCRIPTION } from '../lib/constants';
+import { SITE_NAME, SITE_DESCRIPTION, SITE_POLICY, SITE_ABOUT, STATUSES, STATUS_HELP } from '../lib/constants';
 
 const { producers, songs } = await loadAll();
 const pub = (r: (typeof songs)[number]) => r.song.data.publishedAt ?? r.song.data.addedAt ?? '';
@@ -13,6 +13,7 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
   <section class="wrap hero">
     <h1 class="title-xl">{SITE_NAME}</h1>
     <p class="lead">{SITE_DESCRIPTION}。現在 <b class="mono">{producers.length}</b> 人のボカロP・<b class="mono">{songs.length}</b> 曲を記録しています。</p>
+    {SITE_POLICY && <p class="policy">{SITE_POLICY}</p>}
     <form class="bigsearch" action="/search/" method="get" role="search">
       <label class="visually-hidden" for="q">サイト内検索</label>
       <Icon name="search" />
@@ -22,6 +23,22 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
   </section>
 
   <div class="wrap">
+    {SITE_ABOUT.length > 0 && (
+      <section class="section">
+        <h2 class="title-l">このWikiについて</h2>
+        <div class="prose about">{SITE_ABOUT.map((t) => <p>{t}</p>)}</div>
+        <ul class="sthelp">
+          {STATUSES.map((s) => <li><Status status={s} /><span>{STATUS_HELP[s]}</span></li>)}
+        </ul>
+      </section>
+    )}
+
+    <section class="section" data-favs hidden>
+      <h2 class="title-l">あなたのお気に入り</h2>
+      <p class="label fav-note">このブラウザに保存されています。ほかの人には見えません。</p>
+      <ul class="favs" data-fav-list></ul>
+    </section>
+
     {recent.length > 0 && (
       <section class="section">
         <div class="head">
@@ -55,8 +72,43 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
   </div>
 </Base>
 
+<script>
+  // お気に入り（曲ページで登録したもの。このブラウザの localStorage にある）
+  {
+    const sec = document.querySelector<HTMLElement>('[data-favs]');
+    const ul = document.querySelector<HTMLElement>('[data-fav-list]');
+    let favs: { id: string; title: string; producer: string }[] = [];
+    try { favs = JSON.parse(localStorage.getItem('favs') || '[]'); } catch {}
+    if (sec && ul && favs.length) {
+      for (const f of favs) {
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = `/songs/${encodeURIComponent(f.id)}/`;
+        a.textContent = f.title;
+        const p = document.createElement('span');
+        p.className = 'label';
+        p.textContent = f.producer;
+        li.append(a, p);
+        ul.append(li);
+      }
+      sec.hidden = false;
+    }
+  }
+</script>
+
 <style>
   .hero { padding-top: var(--s8); }
+  .policy { margin-top: var(--s1); max-width: 44em; color: var(--mute); }
+  .about { margin-top: var(--s2); }
+  .sthelp { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s1); }
+  .sthelp li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
+  .sthelp li span:last-child { color: var(--mute); font-size: 15px; }
+  [data-favs][hidden] { display: none; }
+  .fav-note { font-weight: 400; margin-top: 4px; }
+  .favs { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+  .favs li { display: flex; align-items: baseline; gap: var(--s1); }
+  .favs a { font-size: 20px; font-weight: 700; }
+  .favs .label { font-weight: 400; }
   .lead { margin-top: var(--s2); }
   .bigsearch { margin-top: var(--s4); display: flex; align-items: center; gap: var(--s2); max-width: 720px; height: 64px; padding-left: var(--s3); border: 2px solid var(--ink); border-radius: 8px; color: var(--mute); }
   .bigsearch:focus-within { outline: 4px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px var(--hi); }

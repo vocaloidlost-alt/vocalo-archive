@@ -5,7 +5,8 @@ export type Song = CollectionEntry<'songs'>;
 export type Producer = CollectionEntry<'producers'>;
 
 /** "2011-04-02" → "2011.04.02" */
-export const fmtDate = (d?: string, empty = '不明') => (d ? d.replaceAll('-', '.') : empty);
+// 日付はサイト全体で「2012-03-21」の形（データのまま）で表示する
+export const fmtDate = (d?: string, empty = '不明') => (d ? d : empty);
 export const year = (d: string) => d.slice(0, 4);
 
 export function audioUrl(file?: string) {

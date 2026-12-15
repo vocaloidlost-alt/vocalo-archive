@@ -37,6 +37,8 @@ const producers = defineCollection({
         }),
       )
       .default([]),
+    // 出来事の年表（デビュー・活動休止など）。date は YYYY / YYYY-MM / YYYY-MM-DD
+    events: z.array(z.object({ date, text: z.string() })).default([]),
   }),
 });
 
@@ -50,6 +52,12 @@ const songs = defineCollection({
     no: z.preprocess((v) => (typeof v === 'number' ? String(v).padStart(3, '0') : v), z.string().regex(/^\d{3}$/).optional()),
     reading: z.string().optional(),
     romaji: z.string().optional(),
+    // 曲名の別表記（英題・略称など）
+    altTitles: z.array(z.string()).default([]),
+    // クレジット（role は「作詞・作曲」「イラスト」など自由に書ける）
+    credits: z.array(z.object({ role: z.string(), name: z.string() })).default([]),
+    // 収録アルバム・頒布物。release は日付やイベント名を自由に
+    albums: z.array(z.object({ title: z.string(), release: z.string().optional(), url: z.url().optional() })).default([]),
     // producers/ のファイル名（拡張子なし）で指定。存在しないIDはビルドエラーになる
     producers: z.array(reference('producers')).min(1),
     vocals: z.array(z.string()).default([]),

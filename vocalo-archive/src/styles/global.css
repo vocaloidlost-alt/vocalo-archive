@@ -48,7 +48,7 @@ mark { background: linear-gradient(transparent 55%, var(--hi) 55%); color: inher
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 大見出し（曲名・P名）。大きな文字の左の空きを詰めて、本文と頭をそろえる */
-.title-xl { font-weight: 900; margin-left: -0.04em; font-size: clamp(45px, 8vw, 64px); line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
+.title-xl { font-weight: 700; margin-left: -0.04em; font-size: clamp(45px, 8vw, 64px); line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
 .title-l { font-size: 24px; line-height: 1.5; font-weight: 700; }
 .yomi { color: var(--mute); font-size: 16px; }
 .big-num { font-family: 'Noto Sans Mono', monospace; font-size: 32px; font-weight: 700; line-height: 1.5; letter-spacing: 0; }

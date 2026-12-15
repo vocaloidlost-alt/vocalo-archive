@@ -131,6 +131,7 @@ function multiAdd(box, raw) {
   for (const v of vals) if (!have.includes(v)) $('input', box).insertAdjacentHTML('beforebegin', multiItem(v));
   $('input', box).value = '';
   markDirty();
+  box.dispatchEvent(new Event('multichange', { bubbles: true }));
 }
 document.addEventListener('keydown', (e) => {
   const inp = e.target.closest?.('.multi input');
@@ -150,7 +151,7 @@ document.addEventListener('focusout', (e) => {
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.multi .item button');
-  if (b) { b.closest('.item').remove(); markDirty(); }
+  if (b) { const box = b.closest('.multi'); b.closest('.item').remove(); markDirty(); box.dispatchEvent(new Event('multichange', { bubbles: true })); }
 });
 
 
@@ -357,6 +358,19 @@ const postRow = (p = {}) => `<div class="row-card" data-post><div class="row-top
   <div class="field"><span class="label">状態</span><select name="post-state">${D.postStates.map((st) => `<option value="${esc(st)}" ${(p.state || '削除済み') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この投稿先を外す">${icon('trash')}</button></div></div>`;
 const songLinkRow = (a) => pairRow('slink', a, ['ラベル', 'URL', '初音ミクwiki など']);
+const ROLE_PRESETS = ['作詞', '作曲', '編曲', 'イラスト', '動画', '調声', '作詞・作曲', 'ミックス', 'マスタリング'];
+const creditRow = (c = {}) => `<div class="row-card" data-credit><div class="row-top"><div class="grid2" style="flex:1">
+  ${field('役割', text('c-role', c.role, 'list="role-list" placeholder="作詞・作曲"'))}
+  ${field('名前', text('c-name', c.name, 'placeholder="しずくP"'))}
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="このクレジットを外す">${icon('trash')}</button></div></div>`;
+const albumRow = (a = {}) => `<div class="row-card" data-album><div class="row-top"><div style="flex:1;display:grid;gap:16px">
+  ${field('名前', text('a-title', a.title, 'placeholder="1st アルバム『温室の記録』"'))}
+  <div class="grid2">${field('頒布・発売（任意）', text('a-release', a.release, 'placeholder="2012-10-28 ボーマス22 など"'))}${field('URL（任意）', `<input type="url" name="a-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}</div>
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="この収録先を外す">${icon('trash')}</button></div></div>`;
+const eventRow = (x = {}) => `<div class="row-card" data-event><div class="row-top"><div class="grid2" style="flex:1;grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
+  ${field('日付', text('e-date', x.date, 'class="mono-in" placeholder="2013-04"'))}
+  ${field('出来事', text('e-text', x.text, 'placeholder="ブログで活動休止を告知"'))}
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="この出来事を外す">${icon('trash')}</button></div></div>`;
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
@@ -392,6 +406,7 @@ function viewSongForm(v, id, presetP) {
       </fieldset>
       <fieldset class="fs"><legend>曲名とボカロP</legend>
         ${field('曲名', text('title', d.title), { req: true })}
+        <div class="field"><span class="label">曲名の別表記</span>${multi('altTitles', d.altTitles || [], '', '英題・略称など。入力して Enter')}<span class="hint">曲ページの読みの下に表示し、検索でも見つかるようになります。</span></div>
         <div class="field"><span class="label">ボカロP<span class="req">必須</span></span>
           <div class="choices" id="pchoices">${producerChoices(d.producers || [])}</div>
           <span class="hint">複数選んだときは、最初に選んだボカロPの番号でページのURLを作ります。</span>
@@ -441,6 +456,15 @@ function viewSongForm(v, id, presetP) {
         <div><button type="button" class="btn btn-sm" id="add-src">${icon('plus', 16)}発掘元を追加</button></div>
         <div class="rows" id="videos">${(d.videos || []).map(videoRow).join('')}</div>
         <div><button type="button" class="btn btn-sm" id="add-vid">${icon('plus', 16)}映像のリンクを追加</button></div>
+      </fieldset>
+
+      <fieldset class="fs"><legend>クレジットと収録</legend>
+        <p class="hint" style="color:var(--mute);font-size:14px">どちらも任意です。クレジットは「役割」と「名前」の組で、何行でも追加できます。役割は候補から選ぶか、自由に書けます。</p>
+        <div class="rows" id="credits">${(d.credits || []).map(creditRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-credit">${icon('plus', 16)}クレジットを追加</button></div>
+        <datalist id="role-list">${ROLE_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+        <div class="rows" id="albums">${(d.albums || []).map(albumRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-album">${icon('plus', 16)}収録アルバム・頒布物を追加</button></div>
       </fieldset>
 
       <fieldset class="fs"><legend>関連リンク</legend>
@@ -568,6 +592,7 @@ function viewSongForm(v, id, presetP) {
 
   function checkDups() {
     const title = f.elements.title.value.trim().toLowerCase();
+    const names = [title, ...multiValues(f, 'altTitles').map((x) => x.trim().toLowerCase())].filter(Boolean);
     const mine = $$('[data-post]', f).map((r) => ({ id: $('[name="post-id"]', r).value.trim(), url: $('[name="post-url"]', r).value.trim() }));
     const ps = $$('[name="producer"]:checked', f).map((i) => i.value);
     const hits = [];
@@ -576,13 +601,14 @@ function viewSongForm(v, id, presetP) {
       if (s.id === song?.id) continue;
       if (vdb && String(s.data.vocadb) === vdb) hits.push(`VocaDBの同じ曲が「${s.data.title}」（${pNames(s.data.producers)}）として登録されています`);
       else if (mine.some((m) => (s.data.posts || []).some((p) => (m.id && p.id === m.id) || (m.url && p.url === m.url)))) hits.push(`同じ動画（投稿先）が「${s.data.title}」に登録されています`);
-      else if (title && s.data.title.trim().toLowerCase() === title && (!ps.length || ps.some((p) => s.data.producers?.includes(p)))) hits.push(`同じ曲名の曲がすでにあります：「${s.data.title}」（${pNames(s.data.producers)}）`);
+      else if (names.length && [s.data.title, ...(s.data.altTitles || [])].some((x) => names.includes(x.trim().toLowerCase())) && (!ps.length || ps.some((p) => s.data.producers?.includes(p)))) hits.push(`同じ曲名（別表記を含む）の曲がすでにあります：「${s.data.title}」（${pNames(s.data.producers)}）`);
     }
     const box = $('#dups');
     box.hidden = !hits.length;
     box.innerHTML = hits.length ? `<h2>${icon('alert')}重複していないか確認してください</h2><ul>${hits.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : '';
   }
   checkDups();
+  f.addEventListener('multichange', (e) => { if (e.target.dataset.multi === 'altTitles') checkDups(); });
 
   // ---- VocaDB から読み込む ----
   const norm = (x) => String(x || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
@@ -613,6 +639,8 @@ function viewSongForm(v, id, presetP) {
       ['romaji', 'ローマ字表記', v.romaji, cur('romaji')],
       ['producers', 'ボカロP', pIds.map((id) => pById(id).data.name).join('、'), curP.map((id) => pById(id)?.data.name ?? id).join('、'), pIds.length ? null : '照らし合わせられるボカロPがいません'],
       ['vocals', '使用音源', v.vocals.join('、'), multiValues(f, 'vocals').join('、')],
+      ['altTitles', '曲名の別表記', (v.altTitles || []).join('、'), multiValues(f, 'altTitles').join('、')],
+      ['credits', 'クレジット', (v.credits || []).map((c) => `${c.role}：${c.name}`).join('／'), $$('[data-credit]', f).map((r) => `${$('[name="c-role"]', r).value}：${$('[name="c-name"]', r).value}`).join('／')],
       ['posted', '投稿日', v.posted, cur('posted')],
       ['posts', '投稿先', v.posts.map((p) => `${p.host} ${p.id}（${p.state}）`).join('／'), curPosts()],
       ['tag-original', 'タグ', v.songType === 'Original' && !$$('[name="tag"]:checked', f).some((i) => i.value === 'オリジナル曲') ? 'オリジナル曲' : '', ''],
@@ -644,6 +672,12 @@ function viewSongForm(v, id, presetP) {
     if (on('posts')) { $('#posts').innerHTML = v.posts.map(postRow).join(''); }
     if (on('tag-original')) { const t = $('[name="tag"][value="オリジナル曲"]', f); if (t) t.checked = true; }
     if (on('producers')) { $('#pchoices').innerHTML = producerChoices(pIds); updateNo(); }
+    if (on('credits')) $('#credits').innerHTML = (v.credits || []).map(creditRow).join('');
+    if (on('altTitles')) {
+      const box = $('[data-multi="altTitles"]', f);
+      $$('.item', box).forEach((i) => i.remove());
+      for (const x of v.altTitles || []) $('input', box).insertAdjacentHTML('beforebegin', multiItem(x));
+    }
     if (on('vocals')) {
       const box = $('[data-multi="vocals"]', f);
       $$('.item', box).forEach((i) => i.remove());
@@ -692,6 +726,8 @@ function viewSongForm(v, id, presetP) {
   $('#add-vid').addEventListener('click', () => addRow('#videos', videoRow()));
   $('#add-post').addEventListener('click', () => addRow('#posts', postRow()));
   $('#add-slink').addEventListener('click', () => addRow('#slinks', songLinkRow()));
+  $('#add-credit').addEventListener('click', () => addRow('#credits', creditRow()));
+  $('#add-album').addEventListener('click', () => addRow('#albums', albumRow()));
   f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('.row-card').remove(); markDirty(); } });
 
   $('#add-p').addEventListener('click', () => quickAddProducer((newId) => {
@@ -765,6 +801,9 @@ function collectSong(f) {
     posted: val('posted'), deleted: val('deleted'),
     status: $('[name="status"]:checked', f)?.value ?? '',
     sources: pairs('src'), videos: pairs('vid'), links: pairs('slink'),
+    altTitles: multiValues(f, 'altTitles'),
+    credits: $$('[data-credit]', f).map((r) => ({ role: $('[name="c-role"]', r).value, name: $('[name="c-name"]', r).value })),
+    albums: $$('[data-album]', f).map((r) => ({ title: $('[name="a-title"]', r).value, release: $('[name="a-release"]', r).value, url: $('[name="a-url"]', r).value })),
     imageRatio: $('[name="imageRatio"]:checked', f)?.value ?? '16:9',
     tags: [...new Set(tags)],
     related: $$('[data-related]', f).map((row) => ({
@@ -962,6 +1001,11 @@ function viewProducerForm(v, id) {
         <div class="rows" id="links">${(d.links || []).map(linkRow).join('')}</div>
         <div><button type="button" class="btn btn-sm" id="add-link">${icon('plus', 16)}リンクを追加</button></div>
       </fieldset>
+      <fieldset class="fs"><legend>出来事の年表</legend>
+        <p class="hint" style="color:var(--mute);font-size:14px">デビュー・活動休止・アカウント削除など。日付は 2013 / 2013-04 / 2013-04-01 のどれでも入力できます。保存すると古い順に並びます。ボカロPページのプロフィールの上に表示されます。</p>
+        <div class="rows" id="events">${(d.events || []).map(eventRow).join('')}</div>
+        <div><button type="button" class="btn btn-sm" id="add-event">${icon('plus', 16)}出来事を追加</button></div>
+      </fieldset>
       <div class="sticky-actions">
         <div class="left"><button type="submit" class="btn btn-primary">${icon('save')}保存</button></div>
         <div class="right">${p ? `<button type="button" class="btn btn-danger" id="del" ${songs.length ? 'disabled aria-describedby="del-note"' : ''}>${icon('trash')}<span class="btn-t">削除</span></button>` : ''}</div>
@@ -1021,6 +1065,8 @@ function viewProducerForm(v, id) {
   });
   // アイコン画像のドラッグ＆ドロップ
   attachDrop($('#icon-drop'), f.elements['icon-file'], () => { $('#icon-hint').innerHTML = '<b style="color:#ce0000">画像ファイルをドロップしてください。</b>'; });
+  $('#add-event').addEventListener('click', () => { $('#events').insertAdjacentHTML('beforeend', eventRow()); markDirty(); $('#events > :last-child input').focus(); });
+  f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b && b.closest('#events')) { b.closest('.row-card').remove(); markDirty(); } });
   $('#add-link').addEventListener('click', () => { $('#links').insertAdjacentHTML('beforeend', linkRow()); markDirty(); $('#links > :last-child input').focus(); });
   $('#links').addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('[data-link]').remove(); markDirty(); } });
   $('#del')?.addEventListener('click', async () => {
@@ -1038,6 +1084,7 @@ function viewProducerForm(v, id) {
       activeFrom: f.elements.activeFrom.value, activeTo: f.elements.activeTo.value,
       activity: $('[name="activity"]:checked', f)?.value ?? '不明',
       links: $$('[data-link]', f).map((r) => ({ label: $('[name="l-label"]', r).value, url: $('[name="l-url"]', r).value, kind: $('[name="l-kind"]', r).value, state: $('[name="l-state"]', r).value })),
+      events: $$('[data-event]', f).map((r) => ({ date: $('[name="e-date"]', r).value, text: $('[name="e-text"]', r).value })),
     };
     try {
       const iconFile = f.elements['icon-file'].files[0];

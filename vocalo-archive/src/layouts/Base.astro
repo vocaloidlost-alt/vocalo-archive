@@ -1,6 +1,5 @@
 ---
 import '../styles/global.css';
-import { getCollection } from 'astro:content';
 import Icon from '../components/Icon.astro';
 import { SITE_NAME, SITE_DESCRIPTION, STATUSES } from '../lib/constants';
 
@@ -19,8 +18,6 @@ const nav = [
   { key: 'p', href: '/p/', label: 'ボカロP' },
   { key: 'tags', href: '/tags/', label: 'タグ' },
 ] as const;
-// 左メニュー用のボカロP一覧（読みの五十音順）
-const producers = (await getCollection('producers')).sort((a, b) => a.data.reading.localeCompare(b.data.reading, 'ja'));
 const path = Astro.url.pathname;
 ---
 <!doctype html>
@@ -64,12 +61,7 @@ const path = Astro.url.pathname;
         <a href="/p/" aria-current={path === '/p/' ? 'page' : undefined}>ボカロP一覧</a>
         <a href="/tags/" aria-current={path === '/tags/' ? 'page' : undefined}>タグ一覧</a>
         <a href="/search/" aria-current={path === '/search/' ? 'page' : undefined}>検索</a>
-        {producers.length > 0 && (
-          <>
-            <p class="label">ボカロP</p>
-            {producers.map((p) => <a href={`/p/${p.id}/`} aria-current={path === `/p/${p.id}/` ? 'page' : undefined}>{p.data.name}</a>)}
-          </>
-        )}
+        <a href="/songs/" class="rnd" data-random><Icon name="shuffle" size={18} />ランダムに1曲</a>
         <p class="label">発掘状況</p>
         {STATUSES.map((s) => <a href={`/songs/?status=${encodeURIComponent(s)}`}>{s}</a>)}
       </nav>
@@ -98,6 +90,7 @@ const path = Astro.url.pathname;
                 <li><a href="/p/">ボカロP一覧</a></li>
                 <li><a href="/tags/">タグ一覧</a></li>
                 <li><a href="/search/">検索</a></li>
+                <li><a href="/songs/" data-random>ランダムに1曲</a></li>
               </ul>
             </div>
             <button type="button" class="view-toggle" data-view-toggle hidden>
@@ -107,6 +100,27 @@ const path = Astro.url.pathname;
         </footer>
       </div>
     </div>
+    <a href="#" class="to-top" data-to-top hidden aria-label="ページの先頭へ"><Icon name="arrow-up" /></a>
+    <script is:inline>
+      // ランダムに1曲：ページのある曲から選んで開く（一覧を読めなければ楽曲一覧へ）
+      document.addEventListener('click', async (e) => {
+        const a = e.target.closest && e.target.closest('[data-random]');
+        if (!a) return;
+        e.preventDefault();
+        try {
+          const list = await (await fetch('/random.json')).json();
+          location.href = list.length ? list[Math.floor(Math.random() * list.length)] : a.href;
+        } catch { location.href = a.href; }
+      });
+      // 「ページの先頭へ」：少し下にスクロールしたときだけ出す
+      (() => {
+        const b = document.querySelector('[data-to-top]');
+        const upd = () => { b.hidden = scrollY < innerHeight * 0.8; };
+        addEventListener('scroll', upd, { passive: true });
+        upd();
+        b.addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); document.querySelector('.logo')?.focus({ preventScroll: true }); });
+      })();
+    </script>
     <script is:inline>
       // スマホなど画面の小さい端末でだけ、表示の切り替えボタンを出す
       (() => {
@@ -147,6 +161,7 @@ const path = Astro.url.pathname;
   .sidenav .label:first-child { margin-top: 0; }
   .sidenav a, .sidenav a:visited { color: var(--ink); text-decoration: none; min-height: 40px; display: flex; align-items: center; padding: 0 var(--s1); border-radius: 8px; font-size: 16px; }
   .sidenav a:hover { background: var(--bg); text-decoration: none; }
+  .sidenav .rnd { margin-top: var(--s1); gap: var(--s1); color: var(--mute); font-size: 15px; }
   .sidenav a[aria-current='page'] { background: var(--bg); font-weight: 700; box-shadow: inset 4px 0 0 var(--ink); }
   @media (max-width: 900px) {
     .shell { display: block; }
@@ -170,5 +185,9 @@ const path = Astro.url.pathname;
   .foot-links a { min-height: 44px; display: inline-flex; align-items: center; }
   .view-toggle { display: inline-flex; align-items: center; gap: var(--s1); min-height: 48px; padding: 0 var(--s2); border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: 700 16px 'Noto Sans JP', sans-serif; cursor: pointer; }
   .view-toggle[hidden] { display: none; }
+  .to-top { position: fixed; right: var(--s3); bottom: var(--s3); z-index: 20; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+  .to-top:visited, .to-top:hover { color: #fff; text-decoration: none; }
+  .to-top:hover { background: #000; }
+  .to-top[hidden] { display: none; }
   .view-toggle:hover { background: var(--bg); }
 </style>

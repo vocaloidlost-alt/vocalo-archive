@@ -149,6 +149,28 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     for (const l of links) { if (!l.label) e.push('関連リンクのラベルを入力してください'); if (!isUrl(l.url)) e.push(`関連リンク「${l.label}」のURLの形式が正しくありません`); }
     if (links.length) d.links = links;
 
+    // 曲名の別表記（英題・略称など）
+    const alt = [...new Set(arr('altTitles'))].filter((x) => x !== d.title);
+    if (alt.length) d.altTitles = alt;
+    // クレジット（作詞・作曲など）
+    const credits = (Array.isArray(input.credits) ? input.credits : [])
+      .map((c) => ({ role: clean(c.role ?? ''), name: clean(c.name ?? '') }))
+      .filter((c) => c.role || c.name);
+    for (const c of credits) {
+      if (!c.role) e.push(`クレジット「${c.name}」の役割（作詞・作曲など）を入力してください`);
+      if (!c.name) e.push(`クレジット（${c.role}）の名前を入力してください`);
+    }
+    if (credits.length) d.credits = credits;
+    // 収録アルバム・頒布物
+    const albums = (Array.isArray(input.albums) ? input.albums : [])
+      .map((a) => { const o = { title: clean(a.title ?? '') }; if (clean(a.release)) o.release = clean(a.release); if (clean(a.url)) o.url = clean(a.url); return o; })
+      .filter((a) => a.title || a.release || a.url);
+    for (const a of albums) {
+      if (!a.title) e.push('収録アルバム・頒布物の名前を入力してください');
+      if (a.url && !isUrl(a.url)) e.push(`収録アルバム「${a.title}」のURLの形式が正しくありません`);
+    }
+    if (albums.length) d.albums = albums;
+
     opt('audio'); opt('image');
     if (d.image && input.imageRatio === '4:3') d.imageRatio = '4:3';
     if (String(input.vocadb ?? '').trim()) {
@@ -189,6 +211,16 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       if (!l.label) e.push('リンクのラベルを入力してください');
       if (!isUrl(l.url)) e.push(`リンク「${l.label}」のURLの形式が正しくありません`);
     }
+    // 出来事の年表（古い順に並べる）
+    const events = (Array.isArray(input.events) ? input.events : [])
+      .map((x) => ({ date: clean(x.date ?? ''), text: clean(x.text ?? '') }))
+      .filter((x) => x.date || x.text);
+    for (const x of events) {
+      if (!x.date) e.push(`出来事「${x.text}」の日付を入力してください`);
+      else if (!DATE_RE.test(x.date)) e.push(`出来事「${x.text}」の日付は YYYY・YYYY-MM・YYYY-MM-DD のどれかで入力してください`);
+      if (!x.text) e.push(`${x.date} の出来事を入力してください`);
+    }
+    if (events.length) d.events = events.sort((a, b) => a.date.localeCompare(b.date));
     return { data: d, errors: e };
   }
 
@@ -410,6 +442,21 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     // 最初に投稿された動画（オリジナルの PV のうち一番古いもの）
     const pvs = (s.pvs || []).filter((p) => p.pvType === 'Original').sort((a, b) => String(a.publishDate || '9999').localeCompare(String(b.publishDate || '9999')));
     const pv = pvs[0];
+    // クレジット（歌った音源とレーベルなどは除く）
+    const ROLE_JA = { Lyricist: '作詞', Composer: '作曲', Arranger: '編曲', VoiceManipulator: '調声', Illustrator: 'イラスト', Animator: '動画', Mixer: 'ミックス', Mastering: 'マスタリング', Instrumentalist: '演奏', Chorus: 'コーラス', Encoder: 'エンコード', Other: 'その他' };
+    const ROLE_ORDER = Object.values(ROLE_JA);
+    const CAT_DEFAULT = { Producer: ['作詞', '作曲'], Illustrator: ['イラスト'], Animator: ['動画'] };
+    const credits = [];
+    for (const a of artists) {
+      if (has(a, 'Vocalist') || has(a, 'Label') || has(a, 'Circle') || has(a, 'Subject')) continue;
+      const raw = String(a.roles && a.roles !== 'Default' ? a.roles : '').split(/,\s*/).filter(Boolean);
+      let roles = raw.map((r) => ROLE_JA[r]).filter(Boolean);
+      if (!roles.length) roles = String(a.categories || '').split(/,\s*/).flatMap((c) => CAT_DEFAULT[c] || []);
+      const name = artistName(a);
+      if (!roles.length || !name) continue;
+      roles = [...new Set(roles)].sort((x, y) => ROLE_ORDER.indexOf(x) - ROLE_ORDER.indexOf(y));
+      credits.push({ role: roles.join('・'), name });
+    }
     const out = {
       vocadb: id,
       title: jp || s.defaultName || s.name || '',
@@ -418,6 +465,9 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       posted: day(pv?.publishDate) || day(s.publishDate),
       // VocaDB でオリジナルとされている動画すべて（古い順）
       posts: pvs.map((p) => ({ host: PV_HOSTS[p.service] || p.service, id: p.pvId || '', url: p.url || '', state: p.disabled ? '削除済み' : '閲覧可能' })),
+      credits,
+      // 別表記：曲名・ローマ字表記以外の名前（英語名など）
+      altTitles: [...new Set(names.map((n) => n.value).filter((x) => x && x !== (jp || s.defaultName || s.name) && x !== romaji))],
       songType: s.songType || '',
       original: null,
     };

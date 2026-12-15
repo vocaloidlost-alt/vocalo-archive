@@ -5,6 +5,7 @@ import Player from '../../components/Player.astro';
 import Status from '../../components/Status.astro';
 import Icon from '../../components/Icon.astro';
 import { loadAll, fmtDate, year, audioUrl, embedUrl, postsOf, type SongRow } from '../../lib/data';
+import { SITE_NAME } from '../../lib/constants';
 
 export async function getStaticPaths() {
   const { songs } = await loadAll();
@@ -27,6 +28,10 @@ const posts = postsOf(d);
 const videos = d.videos.map((v) => ({ ...v, embed: embedUrl(v.url) }));
 // 関連リンク。VocaDB の曲 ID があれば先頭に出す（同じ URL が登録されていれば二重にしない）
 const vocadbUrl = d.vocadb ? `https://vocadb.net/S/${d.vocadb}` : undefined;
+// 共有用：このページの URL と、X に載せる文章
+const pageUrl = new URL(`/songs/${song.id}/`, Astro.site ?? Astro.url).href;
+const shareText = `${d.title}（${pNames}）｜${SITE_NAME}`;
+const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(pageUrl)}`;
 const links = [
   ...(vocadbUrl ? [{ label: 'VocaDB', url: vocadbUrl }] : []),
   ...d.links.filter((l) => !d.vocadb || !new RegExp(`vocadb\\.net/(S|Song/Details)/${d.vocadb}(\\D|$)`, 'i').test(l.url)),
@@ -42,6 +47,12 @@ const links = [
       </div>
       <h1 class="title-xl" data-pagefind-meta="title">{d.title}</h1>
       {(d.reading || d.romaji) && <div class="yomi">{d.reading}{d.romaji && <span>{d.reading ? ' / ' : ''}{d.romaji}</span>}</div>}
+      {d.altTitles.length > 0 && <div class="yomi alt">別表記：{d.altTitles.join('／')}</div>}
+      <div class="acts" data-pagefind-ignore data-song-acts data-id={song.id} data-title={d.title} data-producer={pNames}>
+        <button type="button" class="btn" data-copy={pageUrl}><Icon name="link" size={20} /><span>リンクをコピー</span></button>
+        <a class="btn" href={xUrl} rel="noopener" target="_blank"><Icon name="share" size={20} />Xで共有</a>
+        <button type="button" class="btn" data-fav aria-pressed="false"><Icon name="star" size={20} /><span>お気に入り</span></button>
+      </div>
     </section>
 
     <div class="wrap">
@@ -74,6 +85,18 @@ const links = [
                 ) : '不明'}
               </dd>
             </div>
+            {d.credits.length > 0 && (
+              <div>
+                <dt>クレジット</dt>
+                <dd><dl class="credits">{d.credits.map((c) => <><dt>{c.role}</dt><dd>{c.name}</dd></>)}</dl></dd>
+              </div>
+            )}
+            {d.albums.length > 0 && (
+              <div>
+                <dt>収録</dt>
+                <dd><ul class="plain albums">{d.albums.map((a) => <li>{a.url ? <a href={a.url} rel="noopener">{a.title}</a> : a.title}{a.release && <span class="rel">{a.release}</span>}</li>)}</ul></dd>
+              </div>
+            )}
             {d.sources.length > 0 && (
               <div>
                 <dt>発掘元</dt>
@@ -111,7 +134,7 @@ const links = [
           )}
           <div class:list={['prose', 'desc', { first: !src && !videos.length }]}><Content /></div>
           {lyrics && (
-            <details>
+            <details open>
               <summary>歌詞<Icon name="chevron-down" /></summary>
               <p class="lyr">{lyrics}</p>
             </details>
@@ -158,8 +181,46 @@ const links = [
   )}
 </Base>
 
+<script>
+  // リンクのコピーとお気に入り（お気に入りはこのブラウザの localStorage に保存）
+  for (const box of document.querySelectorAll<HTMLElement>('[data-song-acts]')) {
+    const copy = box.querySelector<HTMLButtonElement>('[data-copy]')!;
+    copy.addEventListener('click', async () => {
+      const label = copy.querySelector('span')!;
+      try { await navigator.clipboard.writeText(copy.dataset.copy!); label.textContent = 'コピーしました'; }
+      catch { label.textContent = 'コピーできませんでした'; }
+      setTimeout(() => { label.textContent = 'リンクをコピー'; }, 2000);
+    });
+    const fav = box.querySelector<HTMLButtonElement>('[data-fav]')!;
+    const { id, title, producer } = box.dataset as { id: string; title: string; producer: string };
+    const read = (): { id: string; title: string; producer: string }[] => { try { return JSON.parse(localStorage.getItem('favs') || '[]'); } catch { return []; } };
+    const draw = () => {
+      const on = read().some((f) => f.id === id);
+      fav.setAttribute('aria-pressed', String(on));
+      fav.querySelector('span')!.textContent = on ? 'お気に入り済み' : 'お気に入り';
+    };
+    fav.addEventListener('click', () => {
+      const list = read();
+      const next = list.some((f) => f.id === id) ? list.filter((f) => f.id !== id) : [{ id, title, producer }, ...list];
+      try { localStorage.setItem('favs', JSON.stringify(next)); } catch {}
+      draw();
+    });
+    draw();
+  }
+</script>
+
 <style>
   .hero { padding-top: var(--s8); }
+  .alt { margin-top: 4px; }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s3); }
+  .acts .btn { min-height: 44px; font-size: 15px; }
+  .acts a.btn, .acts a.btn:visited { color: var(--ink); text-decoration: none; }
+  .acts [data-fav][aria-pressed='true'] :global(svg) { fill: currentColor; }
+  .credits { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s2); margin: 0; padding: 0; border: 0; }
+  .credits dt { font-size: 14px; font-weight: 400; color: var(--mute); line-height: 1.6; }
+  .credits dd { margin: 0; }
+  .albums li + li { margin-top: 4px; }
+  .albums .rel { display: block; font-size: 14px; color: var(--mute); }
   .by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-bottom: var(--s2); }
   .no { color: var(--mute); }
   .thumb { width: 100%; object-fit: cover; margin-bottom: var(--s3); border: 1px solid var(--rule); }
