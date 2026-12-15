@@ -134,7 +134,7 @@ const links = [
           )}
           <div class:list={['prose', 'desc', { first: !src && !videos.length }]}><Content /></div>
           {lyrics && (
-            <details open>
+            <details>
               <summary>歌詞<Icon name="chevron-down" /></summary>
               <p class="lyr">{lyrics}</p>
             </details>
@@ -247,8 +247,9 @@ const links = [
   details { margin-top: var(--s6); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
   summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 20px; font-weight: 700; }
   summary::-webkit-details-marker { display: none; }
-  summary :global(svg) { transition: transform 0.2s; }
+  summary :global(svg) { transition: transform 0.28s cubic-bezier(.2,.7,.3,1); }
   details[open] summary :global(svg) { transform: rotate(180deg); }
+  details.closing summary :global(svg) { transform: none; }
   .lyr { margin: 0 0 var(--s4); white-space: pre-line; line-height: 2; }
   .links { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--s4); }
   .links li { display: flex; align-items: center; min-height: 56px; border-bottom: 1px solid var(--rule); }

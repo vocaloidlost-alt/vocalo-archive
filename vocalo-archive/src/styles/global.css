@@ -30,6 +30,11 @@ body {
   letter-spacing: 0.02em;
   overflow-x: clip;
   text-spacing-trim: trim-start;
+  /* 中身が短いページでも、フッターを画面の一番下に置く */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 /* リンクの下線はマウスを乗せたときだけ。文章の中のリンクは見分けやすいように常に下線を出す */
 a { color: var(--link); text-decoration: none; text-underline-offset: 3px; }
@@ -72,6 +77,13 @@ mark { background: linear-gradient(transparent 55%, var(--hi) 55%); color: inher
 .prose p + p { margin-top: var(--s2); }
 .prose { max-width: 40em; }
 .prose a { overflow-wrap: anywhere; }
+
+/* 動きをなめらかに（色の変化・ボタン・スクロール） */
+a, .btn, button, input, select, summary { transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, text-decoration-color 0.18s ease, opacity 0.18s ease; }
+td { transition: background-color 0.18s ease; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -100,7 +100,7 @@ const path = Astro.url.pathname;
         </footer>
       </div>
     </div>
-    <a href="#" class="to-top" data-to-top hidden aria-label="ページの先頭へ"><Icon name="arrow-up" /></a>
+    <a href="#" class="to-top" data-to-top aria-label="ページの先頭へ"><Icon name="arrow-up" /></a>
     <script is:inline>
       // ランダムに1曲：ページのある曲から選んで開く（一覧を読めなければ楽曲一覧へ）
       document.addEventListener('click', async (e) => {
@@ -115,11 +115,38 @@ const path = Astro.url.pathname;
       // 「ページの先頭へ」：少し下にスクロールしたときだけ出す
       (() => {
         const b = document.querySelector('[data-to-top]');
-        const upd = () => { b.hidden = scrollY < innerHeight * 0.8; };
+        const upd = () => { const on = scrollY >= innerHeight * 0.8; b.classList.toggle('show', on); b.tabIndex = on ? 0 : -1; b.setAttribute('aria-hidden', String(!on)); };
         addEventListener('scroll', upd, { passive: true });
         upd();
         b.addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); document.querySelector('.logo')?.focus({ preventScroll: true }); });
       })();
+    </script>
+    <script is:inline>
+      // 開け閉めできる欄（歌詞など）を、なめらかに開閉する
+      for (const d of document.querySelectorAll('details')) {
+        const sum = d.querySelector(':scope > summary');
+        if (!sum) continue;
+        sum.addEventListener('click', (e) => {
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches || !d.animate) return;
+          e.preventDefault();
+          if (d.dataset.moving) return;
+          d.dataset.moving = '1';
+          d.style.overflow = 'hidden';
+          const from = d.offsetHeight;
+          const done = () => { d.style.overflow = ''; d.style.height = ''; delete d.dataset.moving; d.classList.remove('closing'); };
+          if (d.open) {
+            d.classList.add('closing');
+            const to = sum.offsetHeight + (d.offsetHeight - d.clientHeight);
+            d.animate({ height: [`${from}px`, `${to}px`] }, { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => { d.open = false; done(); };
+          } else {
+            d.open = true;
+            const to = d.offsetHeight;
+            d.animate({ height: [`${from}px`, `${to}px`] }, { duration: 320, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = done;
+            const body = [...d.children].filter((c) => c !== sum);
+            for (const c of body) c.animate({ opacity: [0, 1] }, { duration: 320, easing: 'ease' });
+          }
+        });
+      }
     </script>
     <script is:inline>
       // スマホなど画面の小さい端末でだけ、表示の切り替えボタンを出す
@@ -155,7 +182,10 @@ const path = Astro.url.pathname;
   .site-header :focus-visible { outline-color: #fff; }
 
   /* 左メニュー＋本文 */
-  .shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); }
+  /* 本文が短くてもフッターが一番下に来るように、本文の部分を縦いっぱいに広げる */
+  .shell { flex: 1 0 auto; display: grid; grid-template-columns: 224px minmax(0, 1fr); }
+  .content { display: flex; flex-direction: column; }
+  main { flex: 1 0 auto; }
   .sidenav { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; display: flex; flex-direction: column; gap: 0; padding: var(--s4) var(--s2) var(--s4) var(--s3); border-right: 1px solid var(--rule); background: var(--soft); }
   .sidenav .label { margin: var(--s3) 0 var(--s1); }
   .sidenav .label:first-child { margin-top: 0; }
@@ -164,7 +194,7 @@ const path = Astro.url.pathname;
   .sidenav .rnd { margin-top: var(--s1); gap: var(--s1); color: var(--mute); font-size: 15px; }
   .sidenav a[aria-current='page'] { background: var(--bg); font-weight: 700; box-shadow: inset 4px 0 0 var(--ink); }
   @media (max-width: 900px) {
-    .shell { display: block; }
+    .shell { grid-template-columns: minmax(0, 1fr); }
     .sidenav { display: none; }
   }
 
@@ -188,6 +218,8 @@ const path = Astro.url.pathname;
   .to-top { position: fixed; right: var(--s3); bottom: var(--s3); z-index: 20; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
   .to-top:visited, .to-top:hover { color: #fff; text-decoration: none; }
   .to-top:hover { background: #000; }
-  .to-top[hidden] { display: none; }
+  /* 出るとき・消えるときはふわっと */
+  .to-top { opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s, background-color 0.18s ease; }
+  .to-top.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s, background-color 0.18s ease; }
   .view-toggle:hover { background: var(--bg); }
 </style>
