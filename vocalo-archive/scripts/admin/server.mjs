@@ -171,7 +171,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET') {
       if (path === '/') return serveFile(res, join(PUBLIC_DIR, 'index.html'));
-      if (['/app.js', '/admin.css', '/core.mjs'].includes(path)) return serveFile(res, join(PUBLIC_DIR, path.slice(1)));
+      if (['/app.js', '/admin.css', '/core.mjs', '/yomi.mjs'].includes(path)) return serveFile(res, join(PUBLIC_DIR, path.slice(1)));
       if (path === '/site.css') return serveFile(res, join(ROOT, 'src/styles/global.css'));
       if (path.startsWith('/images/') && !path.includes('..')) return serveFile(res, join(ROOT, 'public', path));
       if (path === '/api/mode') return send(res, 200, { mode: 'local' });

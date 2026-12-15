@@ -278,14 +278,18 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   /** ボカロP のページから曲名だけをまとめて登録する */
   function addStubs({ producer, titles }) {
     if (!listIds(PRODUCERS_DIR).includes(producer)) return { status: 404, errors: ['ボカロP が見つかりません'] };
-    const list = (Array.isArray(titles) ? titles : []).map(clean).filter(Boolean);
+    // 曲名だけ、または { title, reading, romaji }（読みは管理画面が自動で付ける）
+    const list = (Array.isArray(titles) ? titles : [])
+      .map((t) => (typeof t === 'string' ? { title: t } : t || {}))
+      .map((t) => ({ title: clean(t.title), reading: clean(t.reading), romaji: clean(t.romaji) }))
+      .filter((t) => t.title);
     if (!list.length) return { status: 400, errors: ['曲名を1行に1曲ずつ入力してください'] };
     const taken = listIds(SONGS_DIR);
     const ids = [];
-    for (const title of list) {
+    for (const { title, reading, romaji } of list) {
       const id = draftId(producer, taken);
       taken.push(id);
-      writeMd(`${SONGS_DIR}/${id}.md`, { title, page: false, producers: [producer], status: '未発掘', addedAt: today() }, '');
+      writeMd(`${SONGS_DIR}/${id}.md`, { title, ...(reading ? { reading } : {}), ...(romaji ? { romaji } : {}), page: false, producers: [producer], status: '未発掘', addedAt: today() }, '');
       ids.push(id);
     }
     return { status: 200, ids };

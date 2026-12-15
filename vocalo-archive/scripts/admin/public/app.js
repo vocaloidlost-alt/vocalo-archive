@@ -13,6 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmtDate = (d) => (d ? String(d).replaceAll('-', '.') : '不明');
 const ICONS = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  wand: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
@@ -151,6 +152,47 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('.multi .item button');
   if (b) { b.closest('.item').remove(); markDirty(); }
 });
+
+
+// ---------- 読みの自動入力 ----------
+// 読み（と曲のローマ字表記）が空のあいだは、曲名・名前を入れると自動で入る。手で直したらそれ以降は上書きしない
+let yomiMod = null;
+const loadYomi = () => (yomiMod ||= import('/yomi.mjs').catch((e) => { yomiMod = null; throw e; }));
+async function getYomi(title) { return (await loadYomi()).yomi(title); }
+const yomiButton = () => `<button type="button" class="linkish" data-yomi style="min-height:0">${icon('wand')}読みを自動で入れる</button>`;
+function attachYomi(f, src, targets) {
+  const last = {};
+  for (const t of targets) last[t] = f.elements[t].value ? null : '';
+  let timer = 0, seq = 0;
+  const run = async (force) => {
+    const title = f.elements[src].value;
+    const want = targets.filter((t) => force || f.elements[t].value === last[t]);
+    if (!want.length) return;
+    const my = ++seq;
+    const btn = $('[data-yomi]', f);
+    if (force && btn) btn.disabled = true;
+    try {
+      const y = await getYomi(title);
+      if (my !== seq) return;
+      for (const t of want) {
+        if (!force && f.elements[t].value !== last[t]) continue;
+        const v = y[t] ?? '';
+        f.elements[t].value = v;
+        last[t] = v;
+        f.elements[t].dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } catch { if (force) toast('読みを調べられませんでした。通信状態を確かめてください'); }
+    finally { if (btn) btn.disabled = false; }
+  };
+  f.addEventListener('input', (e) => {
+    if (e.target.name !== src) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => run(false), 400);
+  });
+  $('[data-yomi]', f)?.addEventListener('click', () => run(true));
+  loadYomi().then((m) => m.preloadYomi()).catch(() => {});
+  return { refresh: () => run(false) };
+}
 
 const field = (label, inner, { req = false, hint = '' } = {}) =>
   `<label class="field"><span class="label">${esc(label)}${req ? '<span class="req">必須</span>' : ''}</span>${inner}${hint ? `<span class="hint">${hint}</span>` : ''}</label>`;
@@ -371,7 +413,7 @@ function viewSongForm(v, id, presetP) {
 
       <fieldset class="fs"><legend>読みと音源</legend>
         <div class="grid2">
-          ${field('読み（ひらがな）', text('reading', d.reading), { hint: '英語の曲名も、読み方をひらがなで書きます。' })}
+          ${field('読み（ひらがな）', text('reading', d.reading), { hint: `英語の曲名も、読み方をひらがなで書きます。曲名を入れると自動で入ります（間違っていたら直してください）。<br>${yomiButton()}` })}
           ${field('ローマ字表記', text('romaji', d.romaji), { hint: '日本語の曲名のときだけ。' })}
         </div>
         <div class="field"><span class="label">使用音源</span>
@@ -479,6 +521,7 @@ function viewSongForm(v, id, presetP) {
     $('#use-next').addEventListener('click', () => { f.elements.no.value = String(Number(next)); markDirty(); updateNo(); });
   }
   updateNo();
+  const songYomi = attachYomi(f, 'title', ['reading', 'romaji']);
 
   f.addEventListener('input', (e) => {
     markDirty();
@@ -597,6 +640,7 @@ function viewSongForm(v, id, presetP) {
     const v = vdb;
     const on = (k) => $(`.vdb-ck[data-k="${k}"]`)?.checked;
     for (const k of ['title', 'romaji', 'posted']) if (on(k)) f.elements[k].value = v[k];
+    if (on('title')) songYomi.refresh();
     if (on('posts')) { $('#posts').innerHTML = v.posts.map(postRow).join(''); }
     if (on('tag-original')) { const t = $('[name="tag"][value="オリジナル曲"]', f); if (t) t.checked = true; }
     if (on('producers')) { $('#pchoices').innerHTML = producerChoices(pIds); updateNo(); }
@@ -805,7 +849,7 @@ function quickAddProducer(onAdded, presetName = '') {
   openDialog('新しいボカロPを追加', `
     <div id="qp-errors" hidden></div>
     <form id="qp" class="form" style="gap:24px" novalidate>
-      <div class="grid2">${field('名前', text('name', ''), { req: true })}${field('読み（ひらがな）', text('reading', ''), { req: true })}</div>
+      <div class="grid2">${field('名前', text('name', ''), { req: true })}${field('読み（ひらがな）', text('reading', ''), { req: true, hint: yomiButton() })}</div>
       ${field('ID（URLになる部分）', text('id', '', 'class="mono-in" autocomplete="off"'), { req: true, hint: '読みから自動で作ります。' })}
       <p class="hint" style="color:var(--mute);font-size:14px">プロフィールやリンクは、あとで「ボカロP」の画面から追加できます。</p>
       <div class="actions"><button type="submit" class="btn btn-primary">${icon('plus')}追加</button><button type="button" class="btn" data-close>キャンセル</button></div>
@@ -817,7 +861,8 @@ function quickAddProducer(onAdded, presetName = '') {
     if (e.target.name === 'reading' && !touched) f.elements.id.value = uniqueId(toRomaji(f.elements.reading.value), taken);
     if (e.target.name === 'id') { touched = true; f.elements.id.value = f.elements.id.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); }
   });
-  if (presetName) { f.elements.name.value = presetName; f.elements.reading.focus(); } else f.elements.name.focus();
+  const qy = attachYomi(f, 'name', ['reading']);
+  if (presetName) { f.elements.name.value = presetName; qy.refresh(); f.elements.reading.focus(); } else f.elements.name.focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -882,7 +927,7 @@ function viewProducerForm(v, id) {
     <div id="errors" hidden></div>
     <form class="form" id="f" novalidate>
       <fieldset class="fs"><legend>名前</legend>
-        <div class="grid2">${field('名前', text('name', d.name), { req: true })}${field('読み（ひらがな）', text('reading', d.reading), { req: true, hint: 'ボカロP一覧の並び順に使います。' })}</div>
+        <div class="grid2">${field('名前', text('name', d.name), { req: true })}${field('読み（ひらがな）', text('reading', d.reading), { req: true, hint: `ボカロP一覧の並び順に使います。名前を入れると自動で入ります。<br>${yomiButton()}` })}</div>
         ${field('ID（URLになる部分）', text('id', p?.id ?? '', 'class="mono-in" autocomplete="off" spellcheck="false"'), { req: true, hint: p && songs.length ? `変更すると、曲側の指定と、ページを公開した曲のURL（${esc(p.id)}-001 など）も書き換えます。` : '読みから自動で作ります。' })}
         <div class="field"><span class="label">別名</span>${multi('aliases', d.aliases || [], '', '入力して Enter')}</div>
       </fieldset>
@@ -941,6 +986,7 @@ function viewProducerForm(v, id) {
   const f = $('#f');
   let touched = Boolean(p);
   const taken = D.producers.map((x) => x.id);
+  attachYomi(f, 'name', ['reading']);
   f.addEventListener('input', (e) => {
     markDirty();
     const n = e.target.name;
@@ -1011,7 +1057,12 @@ function viewProducerForm(v, id) {
     if (!titles.length) { showErrors($('#stub-errors'), ['曲名を1行に1曲ずつ入力してください'], '追加できませんでした'); return; }
     if (dirty && !(await confirmDialog('保存していない変更があります', '上のボカロPの情報に保存していない変更があります。曲を追加すると、その変更は破棄されます。続けますか？', '続ける'))) return;
     try {
-      const r = await api('POST', '/api/stubs', { producer: p.id, titles });
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      const items = await Promise.all(titles.map(async (title) => {
+        try { const y = await getYomi(title); return { title, reading: y.reading, romaji: y.romaji }; } catch { return { title }; }
+      })).finally(() => { btn.disabled = false; });
+      const r = await api('POST', '/api/stubs', { producer: p.id, titles: items });
       dirty = false; await load(); toast(`${r.ids.length}曲を追加しました`); route();
     } catch (err) { showErrors($('#stub-errors'), err.errors, '追加できませんでした'); }
   });
