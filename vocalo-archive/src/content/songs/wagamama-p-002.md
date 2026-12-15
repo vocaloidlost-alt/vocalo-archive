@@ -8,9 +8,11 @@ vocals:
   - "初音ミク"
 posted: "2010-07-29"
 status: "一部発掘"
-host: "ニコニコ動画"
-originalId: "nm11553745"
-originalUrl: "http://www.nicovideo.jp/watch/nm11553745"
+posts:
+  - host: "ニコニコ動画"
+    id: "nm11553745"
+    url: "http://www.nicovideo.jp/watch/nm11553745"
+    state: "削除済み"
 tags:
   - "オリジナル曲"
   - "リメイク版"
