@@ -1,6 +1,7 @@
 ---
 title: "明けの空"
-page: false
+page: true
+no: "013"
 reading: "あけのそら"
 romaji: "Ake no Sora"
 producers:
@@ -8,7 +9,7 @@ producers:
 vocals:
   - "GUMI"
 posted: "2011-12-15"
-status: "未発掘"
+status: "一部発掘"
 posts:
   - host: "ニコニコ動画"
     id: "nm16428597"
@@ -24,10 +25,11 @@ posts:
     state: "削除済み"
 tags:
   - "オリジナル曲"
-image: "/images/songs/wagamama-p-draft-13.jpeg"
+image: "/images/songs/wagamama-p-013.jpeg"
 imageRatio: "4:3"
 vocadb: 275877
 addedAt: "2026-12-13"
+publishedAt: "2026-12-16"
 ---
 
 
