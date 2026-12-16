@@ -1,5 +1,9 @@
 /* 管理画面用。色・文字・余白の基準はサイトの global.css（/site.css）を使う */
 body { background: #fff; }
+/* サイト用の「フッターを一番下に置く」配置（body を縦並びにする）は、管理画面では使わない。使うと本文が横幅いっぱいにならない */
+body { display: block; min-height: 0; }
+/* 管理画面は画面の横幅いっぱいを使う */
+.top .wrap, #view.wrap { max-width: none; }
 .top { border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: #fff; z-index: 10; }
 .bar { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; justify-content: space-between; padding-block: var(--s2); }
 .logo, .logo:visited { font-weight: 900; font-size: 20px; line-height: 1.5; color: var(--ink); text-decoration: none; display: flex; align-items: baseline; gap: var(--s1); }
@@ -231,3 +235,8 @@ table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
 .diff .none { color: var(--mute); }
 .diff-img { width: 200px; margin-top: var(--s1); border: 1px solid var(--rule); border-radius: 4px; }
 @media (max-width: 600px) { .diff .drow { grid-template-columns: 1fr; gap: 0; } }
+
+/* スマホで入力欄を押したときに拡大されないように、入力欄の文字は 16px 以上にする */
+@media (max-width: 900px) {
+  input, select, textarea, .st-sel { font-size: 16px !important; }
+}

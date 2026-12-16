@@ -121,9 +121,17 @@ const isPcView = () => { try { return localStorage.getItem(VIEW_KEY) === 'pc'; }
 const smallTouch = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
 function applyView() {
   const m = document.querySelector('meta[name=viewport]');
-  if (m) m.content = isPcView() ? 'width=1280' : 'width=device-width, initial-scale=1';
+  if (!m) return;
+  // 入力欄を押したときに自動で拡大しないよう、拡大の上限を「画面に収まる倍率」にする（指で広げる拡大はできる）
+  if (isPcView()) {
+    const k = Math.min(1, Math.round((Math.min(screen.width, screen.height) / 1280) * 1000) / 1000);
+    const w = (screen.orientation?.type || '').startsWith('landscape') || innerWidth > innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    const kk = Math.min(1, Math.round((w / 1280) * 1000) / 1000) || k;
+    m.content = `width=1280, initial-scale=${kk}, maximum-scale=${kk}`;
+  } else m.content = 'width=device-width, initial-scale=1, maximum-scale=1';
 }
 applyView();
+addEventListener('orientationchange', () => setTimeout(applyView, 200));
 
 function toast(msg) {
   const t = $('#toast');
