@@ -154,3 +154,80 @@ pre.log { background: var(--soft); border-radius: 8px; padding: var(--s2); font-
 table.vdb td { font-size: 15px; }
 table.vdb input[type='checkbox'] { width: 24px; height: 24px; accent-color: #1a1a1c; }
 .vdb-new { border-top: 1px solid var(--rule); padding-top: var(--s2); }
+
+/* ===== 編集をやりやすくする改善（2026-12） ===== */
+/* 編集画面：欄ごとに枠で囲む */
+body:has(#f) { background: var(--bg); }
+#f.form { gap: var(--s3); }
+#f > .fs { border: 1px solid var(--rule); border-radius: 12px; padding: var(--s3); background: #fff; }
+#f > .fs > legend { float: left; width: 100%; }
+@media (max-width: 600px) { #f > .fs { padding: var(--s2); } }
+#f > .sticky-actions { border-radius: 12px 12px 0 0; padding-inline: var(--s2); }
+
+/* サイトでこのページを見る */
+.site-link { flex-direction: column; align-items: flex-end; gap: 4px; }
+.site-link .hint { font-size: 13px; color: var(--mute); }
+@media (max-width: 600px) { .site-link { align-items: flex-start; } }
+
+/* 一時保存・前回の続き */
+.draft-banner, .notice.resume { background: #f3f5ff; border: 2px solid var(--link); margin-bottom: var(--s3); }
+
+/* 書式ボタン */
+.mdbar { display: flex; flex-wrap: wrap; gap: 4px; border: 1px solid #666; border-bottom: 0; border-radius: 8px 8px 0 0; padding: 4px; background: var(--soft); }
+.mdbar button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; font: 700 14px 'Noto Sans JP', sans-serif; cursor: pointer; color: var(--ink); }
+.mdbar button:hover { background: #ddd; }
+.mdbar + textarea { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+
+/* サイトでの見え方（PCの広い画面だけ） */
+.edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: var(--s4); align-items: start; }
+.live-pv { position: sticky; top: 96px; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: #fff; }
+.live-pv .pvh { display: flex; justify-content: space-between; gap: var(--s1); background: var(--ink); color: #fff; font-size: 13px; padding: 6px 12px; }
+.live-pv .pvbox { overflow: hidden; }
+.live-pv iframe { border: 0; transform-origin: 0 0; display: block; }
+@media (max-width: 1199px) { .edit-grid { display: block; } .live-pv { display: none; } }
+
+/* 曲の一覧：絞り込みボタン・まとめ・サムネイル・その場で変える */
+.pill { min-height: 44px; padding: 0 var(--s2); border: 1px solid var(--ink); border-radius: 999px; background: #fff; font: 700 15px 'Noto Sans JP', sans-serif; cursor: pointer; color: var(--ink); }
+.pill:hover { background: var(--soft); }
+.pill[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.search-row .field:not(:first-child) { flex: 0 1 240px; }
+table.list.songs th.ck, table.list.songs td.ck { width: 36px; }
+table.list.songs th.th-img, table.list.songs td.img { width: 104px; }
+table.list.songs td.img img, table.list.songs td.img .noimg { display: block; width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; }
+table.list.songs td.img .noimg { background: var(--soft); border-style: dashed; }
+table.list.songs input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--ink); margin: 0; }
+table.list.songs td { vertical-align: middle; }
+table.list .grp td { padding: var(--s3) 0 var(--s1); border-bottom: 2px solid var(--ink); font-size: 18px; font-weight: 900; }
+table.list .grp td a { color: var(--ink); }
+table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
+.st-sel { height: 40px; border: 1px solid #666; border-radius: 8px; padding: 0 8px; font: 700 15px 'Noto Sans JP', sans-serif; background: #fff; color: var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bulkbar { position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center; margin-top: var(--s2); padding: 12px var(--s2); background: var(--ink); color: #fff; border-radius: 12px 12px 0 0; }
+.bulkbar[hidden] { display: none; }
+.bulkbar select, .bulkbar input { height: 44px; border: 0; border-radius: 8px; padding: 0 12px; font: 16px 'Noto Sans JP', sans-serif; }
+.bulkbar .btn { background: var(--hi); border-color: var(--hi); color: #111; }
+.bulkbar .linkish { color: #fff; }
+@media (max-width: 720px) {
+  table.list.songs tr:not(.grp) { grid-template-columns: 32px 72px minmax(0, 1fr); column-gap: var(--s1); row-gap: 4px; align-items: start; }
+  table.list.songs td.ck { grid-row: span 5; }
+  table.list.songs td.img { grid-row: span 5; width: auto; }
+  table.list.songs td.img img, table.list.songs td.img .noimg { width: 72px; }
+  table.list.songs td:not(.ck):not(.img) { grid-column: 3; }
+  table.list .grp { display: block; }
+  table.list .grp td { display: block; }
+  .search-row .field:not(:first-child) { flex: 1 1 140px; }
+}
+
+/* 公開：種類ごとのまとめと、中身の違い */
+.chg-group { font-size: 17px; font-weight: 700; margin-top: var(--s2); }
+.changes li { flex-wrap: wrap; }
+.changes .chg-body { flex: 1; min-width: 0; }
+.chg-diff { margin-top: var(--s1); }
+.diff { background: var(--soft); border-radius: 8px; padding: var(--s1) 12px; font-size: 14px; display: grid; gap: 6px; }
+.diff .drow { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: var(--s1); }
+.diff .dl { white-space: pre-wrap; font-family: 'Noto Sans Mono', monospace; font-size: 13px; overflow-wrap: anywhere; }
+.diff .a { color: #1f7a45; font-weight: 700; }
+.diff .d { color: #ce0000; text-decoration: line-through; }
+.diff .none { color: var(--mute); }
+.diff-img { width: 200px; margin-top: var(--s1); border: 1px solid var(--rule); border-radius: 4px; }
+@media (max-width: 600px) { .diff .drow { grid-template-columns: 1fr; gap: 0; } }

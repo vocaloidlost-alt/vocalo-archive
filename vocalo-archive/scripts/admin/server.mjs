@@ -54,6 +54,24 @@ async function gitState() {
   return { ok: true, changes, ahead: ahead.code === 0 ? Number(ahead.out.trim()) : 0 };
 }
 
+// 公開画面用：まだ GitHub に送っていない変更の「前」と「後」を比べる
+async function fileDiff(path) {
+  const at = path.search(/(src|public)\//);
+  const rel = at >= 0 ? path.slice(at) : '';
+  if (!rel || rel.includes('..')) return { kind: 'file' };
+  const show = async (rev) => {
+    const r = await run('git', ['show', `${rev}:./${rel}`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    return r.code === 0 ? r.out : null;
+  };
+  const isMd = rel.endsWith('.md');
+  const before = isMd ? ((await show('@{u}')) ?? (await show('HEAD'))) : null;
+  let after = null;
+  try { after = isMd ? readFileSync(join(ROOT, rel), 'utf8') : (existsSync(join(ROOT, rel)) ? '' : null); } catch {}
+  const d = core().diffFile(rel, before, after);
+  if (rel.startsWith('public/images/') && after !== null) d.image = '/' + rel.slice('public/'.length);
+  return d;
+}
+
 async function publish(message) {
   const log = [];
   const state = await gitState();
@@ -177,6 +195,7 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/mode') return send(res, 200, { mode: 'local' });
       if (path === '/api/data') return send(res, 200, core().data());
       if (path === '/api/git') return send(res, 200, await gitState());
+      if (path === '/api/diff') return send(res, 200, await fileDiff(url.searchParams.get('path') || ''));
       if (path === '/api/vocadb') { const r = await core().vocadbSong(url.searchParams.get('url')); return send(res, r.status, r); }
       if (path === '/api/lan') return send(res, 200, isLocal(req) ? { enabled: LAN, urls: LAN ? lanUrls() : [] } : { enabled: false, urls: [], remote: true });
       return send(res, 404, 'not found', 'text/plain');
@@ -184,6 +203,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && path === '/api/song') return reply(res, core().saveSong(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/song/')) return reply(res, core().deleteSong(path.slice(10)));
+    if (req.method === 'POST' && path === '/api/bulk') return reply(res, core().bulkEdit(JSON.parse(await readBody(req, 1e6))));
     if (req.method === 'POST' && path === '/api/stubs') return reply(res, core().addStubs(JSON.parse(await readBody(req, 1e6))));
     if (req.method === 'POST' && path === '/api/producer') return reply(res, core().saveProducer(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/producer/')) return reply(res, core().deleteProducer(path.slice(14)));

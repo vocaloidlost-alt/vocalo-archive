@@ -93,6 +93,26 @@ export async function handle(method, path, body, raw) {
   }
   if (method === 'POST' && p === '/api/song') return run((c) => c.saveSong(body), `曲を保存: ${title(body)}`);
   if (method === 'DELETE' && p.startsWith('/api/song/')) return run((c) => c.deleteSong(decodeURIComponent(p.slice(10))), `曲を削除: ${decodeURIComponent(p.slice(10))}`);
+  if (method === 'POST' && p === '/api/bulk') return run((c) => c.bulkEdit(body), `曲をまとめて編集（${(body?.ids || []).length}曲）`);
+  if (method === 'GET' && p === '/api/diff') {
+    const path = q('path');
+    const at = path.search(/(src|public)\//);
+    const rel = at >= 0 ? path.slice(at) : '';
+    if (!rel) return { status: 200, kind: 'file' };
+    const isMd = rel.endsWith('.md');
+    const get = async (ref) => {
+      if (!isMd) return null;
+      const r = await fetch(`/api/blob?ref=${ref}&path=${encodeURIComponent(rel)}`);
+      return r.ok ? (await r.json()).text : null;
+    };
+    await loadFiles();
+    const [before, after] = await Promise.all([get('main'), get('draft')]);
+    const { store } = makeStore();
+    const core = createCore({ YAML, constantsSrc: mem.constants, store, mode: 'cloud' });
+    const d = core.diffFile(rel, before, isMd ? after : '');
+    if (rel.startsWith('public/images/')) d.image = '/' + rel.slice('public/'.length);
+    return { status: 200, ...d };
+  }
   if (method === 'POST' && p === '/api/stubs') return run((c) => c.addStubs(body), `曲名をまとめて追加（${(body?.titles || []).length}曲）`);
   if (method === 'POST' && p === '/api/producer') return run((c) => c.saveProducer(body), `ボカロPを保存: ${title(body)}`);
   if (method === 'DELETE' && p.startsWith('/api/producer/')) return run((c) => c.deleteProducer(decodeURIComponent(p.slice(14))), `ボカロPを削除: ${decodeURIComponent(p.slice(14))}`);

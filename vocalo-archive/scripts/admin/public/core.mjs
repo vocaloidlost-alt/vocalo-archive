@@ -25,6 +25,8 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   const INFO_DOMAINS = readList('INFO_DOMAINS');
   const POST_STATES = readList('POST_STATES');
   const SITE_NAME = (constantsSrc.match(/SITE_NAME\s*=\s*'([^']*)'/) || [])[1] || '';
+  // 本番のサイトのアドレス。constants.ts に SITE_URL があればそちらを使う
+  const SITE_URL = ((constantsSrc.match(/SITE_URL\s*=\s*'([^']*)'/) || [])[1] || 'https://vocaloidlost-wiki.vocaloidlost.workers.dev').replace(/\/$/, '');
 
   const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
   const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
@@ -481,13 +483,74 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   }
 
 
+  // ---- 一覧からまとめて編集（発掘状況を変える・タグを足す・タグを外す） ----
+  function bulkEdit({ ids, action, value } = {}) {
+    const e = [];
+    const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+    const v = clean(value ?? '');
+    if (!list.length) e.push('曲を選んでください');
+    if (!['status', 'addTag', 'removeTag'].includes(action)) e.push('操作が正しくありません');
+    if (action === 'status' && !STATUSES.includes(v)) e.push('発掘状況を選んでください');
+    if ((action === 'addTag' || action === 'removeTag') && !v) e.push('タグを入力してください');
+    if (e.length) return { status: 400, errors: e };
+    const songs = loadSongs();
+    const changed = [];
+    for (const id of list) {
+      const s = songs.find((x) => x.id === id);
+      if (!s) continue;
+      const d = s.data;
+      if (action === 'status') { if (d.status === v) continue; d.status = v; }
+      if (action === 'addTag') { d.tags = Array.isArray(d.tags) ? d.tags : []; if (d.tags.includes(v)) continue; d.tags.push(v); }
+      if (action === 'removeTag') { if (!(d.tags || []).includes(v)) continue; d.tags = d.tags.filter((t) => t !== v); if (!d.tags.length) delete d.tags; }
+      writeMd(`${SONGS_DIR}/${id}.md`, d, s.body);
+      changed.push(id);
+    }
+    return { status: 200, count: changed.length, ids: changed };
+  }
+
+  // ---- 公開画面用：ファイルの前と後を、項目ごとの違いにする ----
+  const fmtVal = (v) => {
+    if (v === undefined || v === null || v === '') return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' ? Object.values(x).filter((y) => y !== '' && y != null).map(fmtVal).join(' ') : fmtVal(x))).join('／');
+    if (typeof v === 'object') return Object.values(v).filter((y) => y !== '' && y != null).map(fmtVal).join(' ');
+    return String(v);
+  };
+  function lineDiff(x, y) {
+    const a = x ? x.split('\n') : [], b = y ? y.split('\n') : [];
+    if (a.length * b.length > 250000) return [...a.map((s) => ({ t: '-', s })), ...b.map((s) => ({ t: '+', s }))];
+    const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; }
+      else if (j < b.length && (i >= a.length || L[i][j + 1] >= L[i + 1][j])) out.push({ t: '+', s: b[j++] });
+      else out.push({ t: '-', s: a[i++] });
+    }
+    return out;
+  }
+  function diffFile(path, before, after) {
+    if (!/\.md$/.test(path)) return { kind: 'file', added: before == null, removed: after == null };
+    const a = before != null ? parseMd(before) : { data: {}, body: '' };
+    const b = after != null ? parseMd(after) : { data: {}, body: '' };
+    const fields = [];
+    for (const k of [...new Set([...Object.keys(a.data), ...Object.keys(b.data)])]) {
+      const x = fmtVal(a.data[k]), y = fmtVal(b.data[k]);
+      if (x === y) continue;
+      if (x.includes('\n') || y.includes('\n')) fields.push({ key: k, lines: lineDiff(x, y) });
+      else fields.push({ key: k, before: x, after: y });
+    }
+    return { kind: 'md', added: before == null, removed: after == null, fields, body: a.body === b.body ? null : lineDiff(a.body, b.body) };
+  }
+
   function data() {
     return {
       songs: loadSongs(), producers: loadProducers(), statuses: STATUSES, relations: RELATIONS,
-      activities: ACTIVITIES, postStates: POST_STATES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME,
+      activities: ACTIVITIES, postStates: POST_STATES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME, siteUrl: SITE_URL,
       r2, audioBase, today: today(), mode,
     };
   }
 
-  return { data, saveSong, deleteSong, addStubs, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
+  return { data, bulkEdit, diffFile, saveSong, deleteSong, addStubs, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
 }

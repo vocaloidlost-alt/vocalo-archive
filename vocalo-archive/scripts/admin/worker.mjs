@@ -248,6 +248,15 @@ export default {
         if (path === '/api/lan') return json({ enabled: false, urls: [] });
         if (path === '/api/files') return json(await files(env));
         if (path === '/api/git') return json(await state(env));
+        // 公開画面の「中身を見る」用：公開済み（main）か下書きのファイルの中身
+        if (path === '/api/blob') {
+          const rel = url.searchParams.get('path') || '';
+          if (rel.includes('..') || !/^(src\/content|public\/images)\//.test(rel)) return json({ errors: ['読めないファイルです'] }, 400);
+          const c = cfg(env);
+          const ref = url.searchParams.get('ref') === 'main' ? c.main : c.draft;
+          const r = await gh(env, 'GET', `/repos/${c.repo}/contents/${c.base}${rel}?ref=${encodeURIComponent(ref)}`, null, 'application/vnd.github.raw');
+          return json(r.ok ? { text: await r.text() } : { text: null });
+        }
         if (path === '/api/vocadb') {
           const core = createCore({ YAML: null, constantsSrc: '', store: null, vocadbApi: env.VOCADB_API || 'https://vocadb.net' });
           const r = await core.vocadbSong(url.searchParams.get('url'));
