@@ -14,14 +14,15 @@ posts:
     id: "nm18609323"
     url: "http://www.nicovideo.jp/watch/nm18609323"
     state: "削除済み"
+  - host: "piapro (イラスト)"
+    id: "w_my"
+    url: "https://piapro.jp/t/w_my"
+    state: "閲覧可能"
 videos:
   - label: "発掘された音源"
     url: "http://www.nicovideo.jp/watch/sm18684082"
 tags:
   - "オリジナル曲"
-links:
-  - label: "piapro (使用されたイラスト)"
-    url: "https://piapro.jp/t/w_my"
 credits:
   - role: "イラスト"
     name: "ぼる"
