@@ -1,6 +1,7 @@
 ---
 title: "望むままの未来"
-page: false
+page: true
+no: "014"
 reading: "のぞむままのみらい"
 romaji: "Nozomu Mama no Mirai"
 producers:
@@ -16,10 +17,11 @@ posts:
     state: "削除済み"
 tags:
   - "オリジナル曲"
-image: "/images/songs/wagamama-p-draft-14.jpeg"
+image: "/images/songs/wagamama-p-014.jpeg"
 imageRatio: "4:3"
 vocadb: 275881
 addedAt: "2026-12-13"
+publishedAt: "2026-12-16"
 ---
 
 
