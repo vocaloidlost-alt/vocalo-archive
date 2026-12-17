@@ -3,7 +3,13 @@
 // ---------- 設定 ----------
 const TAG_PRESETS = { 作品の位置づけ: ['オリジナル曲', 'デビュー作', 'リメイク元', 'リメイク版', 'カバー'] };
 const VOCAL_PRESETS = ['初音ミク', '鏡音リン', '鏡音レン', '巡音ルカ', 'MEIKO', 'KAITO', 'GUMI', 'IA', '結月ゆかり', '重音テト', 'v flower', '可不', '歌愛ユキ', 'Fukase'];
-const HOST_PRESETS = ['ニコニコ動画', 'YouTube', 'piapro', 'SoundCloud', 'bilibili', 'X'];
+const HOST_PRESETS = ['ニコニコ動画', 'YouTube', 'piapro', 'SoundCloud', 'bilibili', 'X（旧Twitter）'];
+// 入力候補は src/lib/constants.ts から読む（なければ上の一覧）
+const preset = (k, fallback = []) => (D?.presets?.[k]?.length ? D.presets[k] : fallback);
+const datalist = (id, items) => `<datalist id="${id}">${[...new Set(items)].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+// 表記の揺れをなくすための比べ方（全角半角・大文字小文字・空白の違いを無視）
+const looseKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[\s・･]/g, '').replace(/[〜～]/g, '~');
+const fixVocal = (v) => (D?.vocalAliases || {})[String(v).normalize('NFKC').replace(/～/g, '〜').trim().toLowerCase()] || v;
 const RELATION_LABEL = { リメイク版: 'この曲のリメイク版', リメイク元: 'この曲のリメイク元', 原曲: 'この曲がカバーした原曲' };
 
 // ---------- 共通 ----------
@@ -119,19 +125,37 @@ document.addEventListener('keydown', (e) => {
 const VIEW_KEY = 'admin-view';
 const isPcView = () => { try { return localStorage.getItem(VIEW_KEY) === 'pc'; } catch { return false; } };
 const smallTouch = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+// 画面に収まる倍率（PC版の表示では 1280px 幅を画面に縮めて表示する）
+function baseScale() {
+  if (!isPcView()) return 1;
+  const w = innerWidth > innerHeight && screen.width < screen.height ? screen.height : screen.width;
+  return Math.min(1, Math.round((w / 1280) * 1000) / 1000);
+}
+const baseViewport = () => (isPcView() ? `width=1280, initial-scale=${baseScale()}` : 'width=device-width, initial-scale=1');
 function applyView() {
   const m = document.querySelector('meta[name=viewport]');
-  if (!m) return;
-  // 入力欄を押したときに自動で拡大しないよう、拡大の上限を「画面に収まる倍率」にする（指で広げる拡大はできる）
-  if (isPcView()) {
-    const k = Math.min(1, Math.round((Math.min(screen.width, screen.height) / 1280) * 1000) / 1000);
-    const w = (screen.orientation?.type || '').startsWith('landscape') || innerWidth > innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    const kk = Math.min(1, Math.round((w / 1280) * 1000) / 1000) || k;
-    m.content = `width=1280, initial-scale=${kk}, maximum-scale=${kk}`;
-  } else m.content = 'width=device-width, initial-scale=1, maximum-scale=1';
+  if (m) m.content = baseViewport();
 }
 applyView();
 addEventListener('orientationchange', () => setTimeout(applyView, 200));
+// 入力欄を押したときに iPhone が自動で拡大しないよう、押した瞬間の倍率のまま止める。入力が終わったら止めるのをやめる
+let zoomLocked = false;
+function lockZoom() {
+  const m = document.querySelector('meta[name=viewport]');
+  if (!m) return;
+  const now = Math.round(baseScale() * (window.visualViewport?.scale || 1) * 1000) / 1000;
+  m.content = `${baseViewport()}, maximum-scale=${now}`;
+  zoomLocked = true;
+}
+document.addEventListener('touchstart', (e) => { if (e.target.closest?.('input, textarea, select, [contenteditable]')) lockZoom(); }, { passive: true, capture: true });
+document.addEventListener('focusout', () => {
+  if (!zoomLocked) return;
+  setTimeout(() => {
+    if (document.activeElement?.matches?.('input, textarea, select')) return;
+    zoomLocked = false;
+    applyView();
+  }, 300);
+});
 
 function toast(msg) {
   const t = $('#toast');
@@ -204,8 +228,24 @@ function multi(name, values, listId, placeholder) {
 }
 const multiItem = (v) => `<span class="item" data-value="${esc(v)}">${esc(v)}<button type="button" aria-label="${esc(v)}を外す">${icon('x', 16)}</button></span>`;
 const multiValues = (root, name) => $$(`[data-multi="${name}"] .item`, root).map((i) => i.dataset.value);
-function multiAdd(box, raw) {
-  const vals = raw.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
+async function multiAdd(box, raw) {
+  let vals = raw.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
+  if (box.dataset.multi === 'vocals') {
+    vals = vals.map((v) => { const fixed = fixVocal(v); if (fixed !== v) toast(`「${v}」を「${fixed}」に直しました`); return fixed; });
+  }
+  if (box.dataset.multi === 'newtags') {
+    const known = [...new Set([...D.songs.flatMap((s) => s.data.tags || []), ...$$('[name="tag"]').map((i) => i.value)])];
+    const out = [];
+    for (const v of vals) {
+      const near = known.find((t) => t !== v && looseKey(t) === looseKey(v));
+      if (near && (await confirmDialog('似ているタグがあります', `「${v}」と似ているタグ「${near}」がすでにあります。表記を揃えるため、「${near}」を使いますか？`, `「${near}」を使う`))) {
+        const ck = $$('[name="tag"]').find((i) => i.value === near);
+        if (ck) { ck.checked = true; markDirty(); continue; }
+        out.push(near);
+      } else out.push(v);
+    }
+    vals = out;
+  }
   const have = $$('.item', box).map((i) => i.dataset.value);
   for (const v of vals) if (!have.includes(v)) $('input', box).insertAdjacentHTML('beforebegin', multiItem(v));
   $('input', box).value = '';
@@ -534,7 +574,7 @@ function relatedRow(r = {}, selfId) {
 }
 
 const pairRow = (kind, a = {}, labels) => `<div class="row-card" data-${kind}><div class="row-top"><div class="grid2" style="flex:1">
-  ${field(labels[0], text(`${kind}-label`, a.label, `placeholder="${esc(labels[2] || '')}"`))}
+  ${field(labels[0], text(`${kind}-label`, a.label, `placeholder="${esc(labels[2] || '')}" ${kind === 'src' ? 'list="src-list"' : kind === 'slink' ? 'list="linklabel-list"' : ''}`))}
   ${field(labels[1], `<input type="url" name="${kind}-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この行を外す">${icon('trash')}</button></div></div>`;
 const postRow = (p = {}) => `<div class="row-card" data-post><div class="row-top"><div style="flex:1;display:grid;gap:16px">
@@ -557,7 +597,7 @@ const albumRow = (a = {}) => `<div class="row-card" data-album><div class="row-t
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この収録先を外す">${icon('trash')}</button></div></div>`;
 const eventRow = (x = {}) => `<div class="row-card" data-event><div class="row-top"><div class="grid2" style="flex:1;grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
   ${field('日付', text('e-date', x.date, 'class="mono-in" placeholder="2013-04"'))}
-  ${field('出来事', text('e-text', x.text, 'placeholder="ブログで活動休止を告知"'))}
+  ${field('出来事', text('e-text', x.text, 'placeholder="ブログで活動休止を告知" list="event-list"'))}
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この出来事を外す">${icon('trash')}</button></div></div>`;
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
@@ -580,7 +620,7 @@ function viewSongForm(v, id, presetP, restore) {
   // 「前回の続き」用に、最後に開いた曲を覚えておく
   if (song) ls.set('admin-last', { hash: `#song/${encodeURIComponent(song.id)}`, id: song.id, title: song.data.title, at: Date.now() });
   const siteLink = song && song.data.page && D.siteUrl ? `<a class="btn btn-sm" href="${esc(D.siteUrl)}/songs/${encodeURIComponent(song.id)}/" target="_blank" rel="noopener">${icon('external', 16)}サイトでこのページを見る</a>` : '';
-  const vocalOpts = [...new Set([...VOCAL_PRESETS, ...D.songs.flatMap((s) => s.data.vocals || [])])];
+  const vocalOpts = [...new Set([...preset('vocals', VOCAL_PRESETS), ...D.songs.flatMap((s) => s.data.vocals || [])])];
   const backTo = d.producers?.[0] && pById(d.producers[0]) ? `#producer/${encodeURIComponent(d.producers[0])}` : '#songs';
   const backLabel = d.producers?.[0] && pById(d.producers[0]) ? `${esc(pById(d.producers[0]).data.name)} のページ` : '曲の一覧';
 
@@ -639,7 +679,7 @@ function viewSongForm(v, id, presetP, restore) {
           <span class="hint">ニコニコ動画・YouTube など、投稿された場所をいくつでも登録できます。URLを貼ると、投稿先と動画IDを自動で入れます。</span>
           <div class="rows" id="posts">${(d.posts || []).map(postRow).join('')}</div>
           <div><button type="button" class="btn btn-sm" id="add-post">${icon('plus', 16)}投稿先を追加</button></div>
-          <datalist id="host-list">${HOST_PRESETS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+          ${datalist('host-list', preset('hosts', HOST_PRESETS))}${datalist('src-list', preset('sources'))}${datalist('linklabel-list', [...preset('links'), ...D.songs.flatMap((x) => (x.data.links || []).map((l) => l.label))])}
         </div>
         <div class="grid2">
           ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { hint: '分からなければ空欄。2011-04 や 2011 でも可。' })}
@@ -1162,6 +1202,71 @@ function viewProducers(v) {
     </tbody></table>`;
 }
 
+// ---------- VocaDB からボカロPの曲を取り込む（曲名だけ） ----------
+const SONG_TYPES = { Original: 'オリジナル', Cover: 'カバー', Remix: 'リミックス', Remaster: 'リマスター', Instrumental: 'インスト', Mashup: 'マッシュアップ', MusicPV: 'PV', DramaPV: 'ドラマ', Other: 'その他' };
+function vocadbImport(p) {
+  const res = $('#vdbp-res');
+  let list = [], showAll = false;
+  const mine = () => D.songs.filter((s) => s.data.producers?.includes(p.id));
+  const known = () => new Set(mine().flatMap((s) => [s.data.title, ...(s.data.altTitles || [])]).map(looseKey));
+  const knownIds = () => new Set(mine().map((s) => Number(s.data.vocadb)).filter(Boolean));
+  const visible = () => list.filter((x) => showAll || x.type === 'Original');
+  const draw = () => {
+    const vis = visible();
+    const n = vis.filter((x) => x.ck && !x.done).length;
+    res.innerHTML = `
+      <p class="label">${esc(res.dataset.artist || '')}：${list.length}曲（オリジナル曲 ${list.filter((x) => x.type === 'Original').length}曲・登録済み ${list.filter((x) => x.done).length}曲）</p>
+      <label class="choice" style="margin-top:8px"><input type="checkbox" id="vdbp-all" ${showAll ? 'checked' : ''}><span>カバー・リミックスなども表示</span></label>
+      <div class="actions" style="margin-top:8px"><button type="button" class="btn btn-sm" data-pick="all">すべて選ぶ</button><button type="button" class="btn btn-sm" data-pick="none">すべて外す</button><button type="button" class="btn btn-sm" data-pick="del">削除済みかもの曲だけ選ぶ</button></div>
+      <table class="list vdbp-list"><thead><tr><th class="ck"><span class="sr">選ぶ</span></th><th>曲名</th><th>投稿日</th><th>種類</th><th></th></tr></thead><tbody>
+      ${vis.map((x) => `<tr class="${x.done ? 'done' : ''}"><td class="ck"><input type="checkbox" data-i="${list.indexOf(x)}" ${x.ck && !x.done ? 'checked' : ''} ${x.done ? 'disabled' : ''} aria-label="${esc(x.title)}を取り込む"></td>
+        <td class="t">${esc(x.title)}</td><td class="mono">${x.posted ? esc(fmtDate(x.posted)) : '—'}</td><td>${esc(SONG_TYPES[x.type] || x.type)}</td>
+        <td>${x.done ? '<span class="chip muted">登録済み</span>' : x.maybeDeleted ? '<span class="chip warn">削除済みかも</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">曲がありません</td></tr>'}
+      </tbody></table>
+      <div class="actions" style="margin-top:16px"><button type="button" class="btn btn-primary" id="vdbp-add" ${n ? '' : 'disabled'}>${icon('plus')}選んだ ${n}曲を追加</button></div>`;
+  };
+  $('#vdbp-load').addEventListener('click', async () => {
+    const btn = $('#vdbp-load');
+    btn.disabled = true;
+    res.innerHTML = '<p class="hint">VocaDB から読み込んでいます…（曲が多いと少しかかります）</p>';
+    try {
+      const r = await api('GET', `/api/vocadb-artist?url=${encodeURIComponent($('#vdbp-url').value)}`);
+      const names = known(), ids = knownIds();
+      list = r.songs.map((x) => ({ ...x, done: names.has(looseKey(x.title)) || ids.has(x.vocadb), ck: true }));
+      res.dataset.artist = r.artist;
+      draw();
+    } catch (err) { res.innerHTML = errorBox(err.errors || ['読み込めませんでした'], '読み込めませんでした'); }
+    btn.disabled = false;
+  });
+  res.addEventListener('change', (e) => {
+    if (e.target.id === 'vdbp-all') { showAll = e.target.checked; draw(); return; }
+    if (e.target.dataset.i) { list[Number(e.target.dataset.i)].ck = e.target.checked; draw(); }
+  });
+  res.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (b) {
+      for (const x of visible()) x.ck = b.dataset.pick === 'all' ? true : b.dataset.pick === 'none' ? false : x.maybeDeleted;
+      draw();
+      return;
+    }
+    if (e.target.closest('#vdbp-add')) {
+      const pick = visible().filter((x) => x.ck && !x.done);
+      if (!pick.length) return;
+      if (dirty && !(await confirmDialog('保存していない変更があります', '上のボカロPの情報に保存していない変更があります。曲を追加すると、その変更は破棄されます。続けますか？', '続ける'))) return;
+      const btn = $('#vdbp-add');
+      btn.disabled = true;
+      try {
+        const r = await api('POST', '/api/stubs', { producer: p.id, titles: pick.map((x) => x.title) });
+        dirty = false;
+        await load();
+        toast(`${r.ids?.length ?? pick.length}曲を追加しました`);
+        skipGuard = true;
+        route();
+      } catch (err) { res.insertAdjacentHTML('beforeend', errorBox(err.errors || ['追加できませんでした'], '追加できませんでした')); btn.disabled = false; }
+    }
+  });
+}
+
 // ---------- ボカロP のフォーム ----------
 function guessLink(url) {
   let u;
@@ -1181,7 +1286,7 @@ function guessLink(url) {
 const linkRow = (l = {}) => `<div class="row-card" data-link><div class="row-top"><div style="flex:1;display:grid;gap:16px">
   ${field('URL', `<input type="url" name="l-url" value="${esc(l.url ?? '')}" placeholder="https://">`, { hint: '貼り付けると、ラベルと種類を自動で入れます。' })}
   <div class="grid2">
-    ${field('ラベル', text('l-label', l.label, 'placeholder="ニコニコ動画、VocaDB など"'))}
+    ${field('ラベル', text('l-label', l.label, 'placeholder="ニコニコ動画、VocaDB など" list="plink-list"'))}
     ${field('種類', `<select name="l-kind"><option value="">自動で判定</option>${D.linkKinds.map((k) => `<option value="${esc(k)}" ${l.kind === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>`)}
   </div>
   ${field('状態', `<select name="l-state">${D.linkStates.map((s) => `<option value="${esc(s)}" ${(l.state || '利用可能') === s ? 'selected' : ''}>${esc(s)}${D.deadStates.includes(s) ? '（リンクを押せない表示にする）' : ''}</option>`).join('')}</select>`)}
@@ -1262,6 +1367,7 @@ function viewProducerForm(v, id, restore) {
       </div>
       ${p && songs.length ? '<p class="hint" id="del-note" style="color:var(--mute);font-size:14px;margin-top:-32px">曲が登録されているボカロPは削除できません。先に曲を削除するか、別のボカロPに付け替えてください。</p>' : ''}
     </form>
+    ${datalist('plink-list', [...preset('links'), ...D.producers.flatMap((x) => (x.data.links || []).map((l) => l.label))])}${datalist('event-list', preset('events'))}
     ${p ? `
     <section class="fs" style="margin-top:64px">
       <h2 class="title-l" style="border-bottom:1px solid var(--rule);padding-bottom:8px">このボカロPの曲（${songs.length}曲）</h2>
@@ -1271,10 +1377,16 @@ function viewProducerForm(v, id, restore) {
       </tbody></table>` : '<p class="empty">まだ曲がありません。</p>'}
       <form id="stubs" class="field" style="margin-top:24px" novalidate>
         <span class="label">曲名をまとめて追加</span>
-        <textarea name="titles" style="min-height:160px" placeholder="曲名を1行に1曲ずつ"></textarea>
+        <textarea name="titles" class="stub-titles" rows="12" placeholder="曲名を1行に1曲ずつ"></textarea>
         <span class="hint">曲名だけを「未発掘」「ページなし」で登録します。情報は、あとで各曲の「詳しく編集」から足せます。</span>
         <div class="actions"><button type="submit" class="btn">${icon('plus')}この曲名で追加</button><a class="linkish" href="#newsong/${encodeURIComponent(p.id)}">1曲ずつ詳しく追加</a></div>
       </form>
+      <section class="vdbp" aria-labelledby="vdbp-h">
+        <h3 id="vdbp-h">VocaDB から曲を取り込む</h3>
+        <p class="hint">VocaDB のボカロPのページのURLを貼ると、曲の一覧が出ます。チェックした曲を、曲名だけで追加します（未発掘・ページなし）。</p>
+        <div class="vdbp-row">${field('VocaDB のボカロPのURL', '<input type="url" id="vdbp-url" placeholder="https://vocadb.net/Ar/12345">')}<button type="button" class="btn" id="vdbp-load">${icon('search', 20)}読み込む</button></div>
+        <div id="vdbp-res"></div>
+      </section>
     </section>` : '<p class="hint" style="color:var(--mute);font-size:14px;margin-top:32px">保存すると、このボカロPの曲をまとめて追加できるようになります。</p>'}`;
 
   const f = $('#f');
@@ -1344,6 +1456,10 @@ function viewProducerForm(v, id, restore) {
       if (location.hash === `#producer/${encodeURIComponent(res.id)}`) route(); else location.hash = `#producer/${encodeURIComponent(res.id)}`;
     } catch (err) { showErrors($('#errors'), err.errors); }
   });
+  // 曲名をまとめて追加する欄は、書く量に合わせて伸ばす
+  const grow = (t) => { t.style.height = 'auto'; t.style.height = `${Math.max(t.scrollHeight + 2, 0)}px`; };
+  $('.stub-titles')?.addEventListener('input', (e) => grow(e.target));
+  if (p) vocadbImport(p);
   $('#stubs')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const titles = e.target.elements.titles.value.split('\n').map((s) => s.trim()).filter(Boolean);
