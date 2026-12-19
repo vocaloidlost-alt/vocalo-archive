@@ -30,7 +30,7 @@ const fsStore = {
 };
 // 定数（src/lib/constants.ts）は毎回読み直す（サイト側で変えたらすぐ反映されるように）
 const core = () => createCore({
-  YAML, store: fsStore, constantsSrc: readFileSync(join(ROOT, 'src/lib/constants.ts'), 'utf8'),
+  YAML, store: fsStore, constantsSrc: readFileSync(join(ROOT, 'src/lib/constants.ts'), 'utf8') + '\n' + (existsSync(join(ROOT, 'src/lib/presets.ts')) ? readFileSync(join(ROOT, 'src/lib/presets.ts'), 'utf8') : ''),
   r2: Boolean(R2_BUCKET && AUDIO_BASE), audioBase: AUDIO_BASE, vocadbApi: process.env.VOCADB_API || 'https://vocadb.net', mode: 'local',
 });
 
@@ -196,6 +196,7 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/data') return send(res, 200, core().data());
       if (path === '/api/git') return send(res, 200, await gitState());
       if (path === '/api/diff') return send(res, 200, await fileDiff(url.searchParams.get('path') || ''));
+      if (path === '/api/vocadb-artist') { const r = await core().vocadbArtistSongs(url.searchParams.get('url')); return send(res, r.status, r); }
       if (path === '/api/vocadb') { const r = await core().vocadbSong(url.searchParams.get('url')); return send(res, r.status, r); }
       if (path === '/api/lan') return send(res, 200, isLocal(req) ? { enabled: LAN, urls: LAN ? lanUrls() : [] } : { enabled: false, urls: [], remote: true });
       return send(res, 404, 'not found', 'text/plain');

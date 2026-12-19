@@ -78,6 +78,14 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
 
   // ---- 入力の整形と検証 ----
   const clean = (v) => (typeof v === 'string' ? v.trim() : v);
+  // 表記を揃える（曲名・解説・歌詞には使わない）：全角の英数字→半角、「～」→「〜」、空白をまとめて前後を消す
+  const tidy = (v) => (typeof v === 'string' ? v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/～/g, '〜').replace(/[ \u3000\t]+/g, ' ').trim() : v);
+  const PRESETS = {
+    vocals: readList('VOCAL_PRESETS'), hosts: readList('HOST_PRESETS'), sources: readList('SOURCE_PRESETS'),
+    links: readList('LINK_LABEL_PRESETS'), events: readList('EVENT_PRESETS'),
+  };
+  const VOCAL_FIX = new Map(readList('VOCAL_ALIASES').map((x) => x.split('=')).filter((x) => x.length === 2).map(([a, b]) => [tidy(a).toLowerCase(), tidy(b)]));
+  const fixVocal = (v) => VOCAL_FIX.get(tidy(v).toLowerCase()) || tidy(v);
   const isUrl = (v) => { try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; } };
   const padNo = (v) => (/^\d{1,3}$/.test(String(v ?? '').trim()) ? String(v).trim().padStart(3, '0') : null);
 
@@ -97,27 +105,28 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       else if (!no || no === '000') e.push('ページを公開するときは、番号（1〜999）を入力してください');
       else d.no = no;
     } else if (padNo(input.no)) d.no = padNo(input.no);
-    opt('reading'); opt('romaji');
+    opt('reading');
+    if (s('romaji')) d.romaji = tidy(s('romaji'));
     d.producers = arr('producers');
     if (!d.producers.length) e.push('ボカロP を1人以上選んでください');
     for (const p of d.producers) if (!producerIds.includes(p)) e.push(`ボカロP「${p}」が見つかりません`);
-    const vocals = arr('vocals'); if (vocals.length) d.vocals = vocals;
+    const vocals = [...new Set(arr('vocals').map(fixVocal))]; if (vocals.length) d.vocals = vocals;
     if (s('posted')) { d.posted = s('posted'); if (!DATE_RE.test(d.posted)) e.push('投稿日は YYYY-MM-DD（または YYYY-MM / YYYY）で入力してください'); }
     if (s('deleted')) { d.deleted = s('deleted'); if (!DATE_RE.test(d.deleted)) e.push('削除日の形式が正しくありません'); }
     d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('発掘状況を選んでください');
     const posts = (Array.isArray(input.posts) ? input.posts : [])
-      .map((p) => { const o = { host: clean(p.host ?? '') }; if (clean(p.id)) o.id = clean(p.id); if (clean(p.url)) o.url = clean(p.url); o.state = POST_STATES.includes(p.state) ? p.state : '削除済み'; return o; })
+      .map((p) => { const o = { host: tidy(p.host ?? '') }; if (clean(p.id)) o.id = tidy(p.id); if (clean(p.url)) o.url = clean(p.url); o.state = POST_STATES.includes(p.state) ? p.state : '削除済み'; return o; })
       .filter((p) => p.host || p.id || p.url);
     for (const p of posts) { if (!p.host) e.push('投稿先の名前（ニコニコ動画など）を入力してください'); if (p.url && !isUrl(p.url)) e.push(`投稿先「${p.host}」のURLの形式が正しくありません`); }
     if (posts.length) d.posts = posts;
 
     const sources = (Array.isArray(input.sources) ? input.sources : [])
-      .map((x) => { const o = { label: clean(x.label ?? '') }; if (clean(x.url)) o.url = clean(x.url); return o; })
+      .map((x) => { const o = { label: tidy(x.label ?? '') }; if (clean(x.url)) o.url = clean(x.url); return o; })
       .filter((x) => x.label || x.url);
     for (const x of sources) { if (!x.label) e.push('発掘元の説明を入力してください'); if (x.url && !isUrl(x.url)) e.push(`発掘元「${x.label}」のURLの形式が正しくありません`); }
     if (sources.length) d.sources = sources;
     const videos = (Array.isArray(input.videos) ? input.videos : [])
-      .map((x) => { const o = {}; if (clean(x.label)) o.label = clean(x.label); o.url = clean(x.url ?? ''); return o; })
+      .map((x) => { const o = {}; if (clean(x.label)) o.label = tidy(x.label); o.url = clean(x.url ?? ''); return o; })
       .filter((x) => x.label || x.url);
     for (const x of videos) if (!isUrl(x.url)) e.push(`映像のURL${x.label ? `（${x.label}）` : ''}の形式が正しくありません`);
     if (videos.length) d.videos = videos;
@@ -139,14 +148,14 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     }
 
     // 関連する曲に合わせてタグを自動で付ける
-    const tags = new Set(arr('tags'));
+    const tags = new Set(arr('tags').map(tidy));
     for (const r of related) tags.add({ リメイク版: 'リメイク元', リメイク元: 'リメイク版', 原曲: 'カバー' }[r.type]);
     tags.delete(undefined);
     if (tags.size) d.tags = [...tags];
     if (related.length) d.related = related;
 
     const links = (Array.isArray(input.links) ? input.links : [])
-      .map((l) => ({ label: clean(l.label ?? ''), url: clean(l.url ?? '') }))
+      .map((l) => ({ label: tidy(l.label ?? ''), url: clean(l.url ?? '') }))
       .filter((l) => l.label || l.url);
     for (const l of links) { if (!l.label) e.push('関連リンクのラベルを入力してください'); if (!isUrl(l.url)) e.push(`関連リンク「${l.label}」のURLの形式が正しくありません`); }
     if (links.length) d.links = links;
@@ -156,7 +165,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (alt.length) d.altTitles = alt;
     // クレジット（作詞・作曲など）
     const credits = (Array.isArray(input.credits) ? input.credits : [])
-      .map((c) => ({ role: clean(c.role ?? ''), name: clean(c.name ?? '') }))
+      .map((c) => ({ role: tidy(c.role ?? ''), name: clean(c.name ?? '') }))
       .filter((c) => c.role || c.name);
     for (const c of credits) {
       if (!c.role) e.push(`クレジット「${c.name}」の役割（作詞・作曲など）を入力してください`);
@@ -165,7 +174,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (credits.length) d.credits = credits;
     // 収録アルバム・頒布物
     const albums = (Array.isArray(input.albums) ? input.albums : [])
-      .map((a) => { const o = { title: clean(a.title ?? '') }; if (clean(a.release)) o.release = clean(a.release); if (clean(a.url)) o.url = clean(a.url); return o; })
+      .map((a) => { const o = { title: clean(a.title ?? '') }; if (clean(a.release)) o.release = tidy(a.release); if (clean(a.url)) o.url = clean(a.url); return o; })
       .filter((a) => a.title || a.release || a.url);
     for (const a of albums) {
       if (!a.title) e.push('収録アルバム・頒布物の名前を入力してください');
@@ -202,7 +211,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (icon) { if (!/^\/images\/producers\/[a-z0-9-]+\.[a-z]+$/.test(icon)) e.push('アイコン画像のパスが正しくありません'); d.icon = icon; }
     d.links = (Array.isArray(input.links) ? input.links : [])
       .map((l) => {
-        const o = { label: clean(l.label ?? ''), url: clean(l.url ?? '') };
+        const o = { label: tidy(l.label ?? ''), url: clean(l.url ?? '') };
         const kind = l.kind === '関連情報' ? '関連リンク' : l.kind;
         if (LINK_KINDS.includes(kind)) o.kind = kind;
         o.state = LINK_STATES.includes(l.state) ? l.state : '利用可能';
@@ -215,7 +224,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     }
     // 出来事の年表（古い順に並べる）
     const events = (Array.isArray(input.events) ? input.events : [])
-      .map((x) => ({ date: clean(x.date ?? ''), text: clean(x.text ?? '') }))
+      .map((x) => ({ date: tidy(x.date ?? ''), text: tidy(x.text ?? '') }))
       .filter((x) => x.date || x.text);
     for (const x of events) {
       if (!x.date) e.push(`出来事「${x.text}」の日付を入力してください`);
@@ -425,6 +434,46 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     return r.json();
   }
   const artistName = (a) => a.artist?.name || a.name || '';
+  // ---- VocaDB のボカロPの曲一覧（ボカロPの画面の「VocaDB から曲を取り込む」用） ----
+  async function vocadbArtistSongs(rawUrl) {
+    const raw = String(rawUrl || '').trim();
+    let id = /^\d+$/.test(raw) ? Number(raw) : null;
+    if (!id) {
+      try {
+        const u = new URL(raw);
+        const m = /(^|\.)vocadb\.net$/.test(u.hostname) && u.pathname.match(/\/(?:Ar|Artist\/Details)\/(\d+)/i);
+        if (m) id = Number(m[1]);
+      } catch {}
+    }
+    if (!id) return { status: 400, errors: ['VocaDB のボカロPのURL（https://vocadb.net/Ar/12345 の形）を入れてください'] };
+    const get = async (path) => {
+      const r = await fetchFn(`${vocadbApi}${path}`, { headers: { accept: 'application/json' } });
+      if (r.status === 404) throw Object.assign(new Error('notfound'), { status: 404 });
+      if (!r.ok) throw new Error(`VocaDB ${r.status}`);
+      return r.json();
+    };
+    try {
+      const artist = await get(`/api/artists/${id}?lang=Japanese`);
+      const songs = [];
+      for (let start = 0; start < 3000; start += 100) {
+        const page = await get(`/api/songs?artistId[]=${id}&artistParticipationStatus=OnlyMainAlbums&maxResults=100&start=${start}&getTotalCount=true&sort=PublishDate&fields=PVs,Names&lang=Japanese`);
+        for (const s of page.items || []) {
+          const jp = (s.names || []).find((n) => n.language === 'Japanese')?.value;
+          const pvs = (s.pvs || []).filter((p) => p.pvType === 'Original');
+          songs.push({
+            vocadb: s.id, title: jp || s.name || s.defaultName || '', type: s.songType || '', posted: String(s.publishDate || '').slice(0, 10),
+            maybeDeleted: pvs.length > 0 && pvs.every((p) => p.disabled),
+          });
+        }
+        if (start + 100 >= (page.totalCount ?? 0) || !(page.items || []).length) break;
+      }
+      songs.sort((a, b) => (a.posted || '9999').localeCompare(b.posted || '9999'));
+      return { status: 200, artist: artist.name || '', songs: songs.filter((s) => s.title) };
+    } catch (err) {
+      if (err.status === 404) return { status: 404, errors: [`VocaDB にボカロP ${id} が見つかりません`] };
+      return { status: 502, errors: ['VocaDB に接続できませんでした。インターネットにつながっているか確認してください'] };
+    }
+  }
   async function vocadbSong(rawUrl) {
     const id = vocadbIdFrom(rawUrl);
     if (!id) return { status: 400, errors: ['VocaDB の曲のURL（https://vocadb.net/S/12345 の形）を入れてください'] };
@@ -547,10 +596,10 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   function data() {
     return {
       songs: loadSongs(), producers: loadProducers(), statuses: STATUSES, relations: RELATIONS,
-      activities: ACTIVITIES, postStates: POST_STATES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME, siteUrl: SITE_URL,
+      activities: ACTIVITIES, postStates: POST_STATES, linkKinds: LINK_KINDS, linkStates: LINK_STATES, deadStates: DEAD_STATES, infoDomains: INFO_DOMAINS, siteName: SITE_NAME, siteUrl: SITE_URL, presets: PRESETS, vocalAliases: Object.fromEntries(VOCAL_FIX),
       r2, audioBase, today: today(), mode,
     };
   }
 
-  return { data, bulkEdit, diffFile, saveSong, deleteSong, addStubs, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
+  return { data, vocadbArtistSongs, bulkEdit, diffFile, saveSong, deleteSong, addStubs, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
 }

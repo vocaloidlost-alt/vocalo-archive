@@ -240,3 +240,23 @@ table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
 @media (max-width: 900px) {
   input, select, textarea, .st-sel { font-size: 16px !important; }
 }
+
+/* 曲名をまとめて追加する欄（12行ほど、書く量に合わせて伸びる） */
+.stub-titles { min-height: calc(12 * 1.7em + 16px); overflow: hidden; resize: vertical; }
+/* VocaDB から曲を取り込む */
+.vdbp { margin-top: var(--s6); padding: var(--s3); border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: var(--s2); }
+.vdbp h3 { font-size: 20px; font-weight: 700; }
+.vdbp > .hint { color: var(--mute); font-size: 14px; }
+.vdbp-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; }
+.vdbp-row .field { flex: 1 1 320px; }
+.vdbp-list { margin-top: var(--s2); }
+.vdbp-list td { vertical-align: middle; }
+.vdbp-list .t { font-size: 16px !important; }
+.vdbp-list tr.done td { color: var(--mute); }
+.vdbp-list input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--ink); margin: 0; }
+@media (max-width: 720px) {
+  .vdbp { padding: var(--s2); }
+  .vdbp-list tr { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--s1); }
+  .vdbp-list td.ck { grid-row: span 4; }
+  .vdbp-list td:not(.ck) { grid-column: 2; }
+}

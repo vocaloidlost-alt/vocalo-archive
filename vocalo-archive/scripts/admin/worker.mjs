@@ -126,14 +126,15 @@ async function files(env) {
   await syncDraft(env);
   const [owner, name] = c.repo.split('/');
   const ex = (p) => `${c.draft}:${c.base}${p}`;
-  const query = `query($o:String!,$n:String!,$s:String!,$p:String!,$c:String!,$i1:String!,$i2:String!){repository(owner:$o,name:$n){
+  const query = `query($o:String!,$n:String!,$s:String!,$p:String!,$c:String!,$q:String!,$i1:String!,$i2:String!){repository(owner:$o,name:$n){
     songs:object(expression:$s){...T} producers:object(expression:$p){...T}
     constants:object(expression:$c){... on Blob{text}}
+    presets:object(expression:$q){... on Blob{text}}
     img1:object(expression:$i1){... on Tree{entries{name oid}}} img2:object(expression:$i2){... on Tree{entries{name oid}}}}}
     fragment T on Tree{entries{name oid object{... on Blob{text}}}}`;
   const r = await gh(env, 'POST', '/graphql', {
     query,
-    variables: { o: owner, n: name, s: ex('src/content/songs'), p: ex('src/content/producers'), c: ex('src/lib/constants.ts'), i1: ex('public/images/songs'), i2: ex('public/images/producers') },
+    variables: { o: owner, n: name, s: ex('src/content/songs'), p: ex('src/content/producers'), c: ex('src/lib/constants.ts'), q: ex('src/lib/presets.ts'), i1: ex('public/images/songs'), i2: ex('public/images/producers') },
   });
   const out = await r.json().catch(() => null);
   if (!r.ok || !out?.data?.repository) throw fail(`下書きの内容を読めませんでした（${out?.errors?.[0]?.message || r.status}）`, 502);
@@ -145,7 +146,7 @@ async function files(env) {
   const bins = {};
   for (const [dir, t] of [['public/images/songs', repo.img1], ['public/images/producers', repo.img2]]) for (const e of t?.entries || []) bins[`${dir}/${e.name}`] = e.oid;
   if (!repo.constants?.text) throw fail('src/lib/constants.ts が見つかりません。BASE_DIR の設定を確認してください', 500);
-  return { texts, bins, constants: repo.constants.text, r2: Boolean(env.AUDIO && env.PUBLIC_AUDIO_BASE), audioBase: (env.PUBLIC_AUDIO_BASE || '').replace(/\/$/, '') };
+  return { texts, bins, constants: repo.constants.text + '\n' + (repo.presets?.text || ''), r2: Boolean(env.AUDIO && env.PUBLIC_AUDIO_BASE), audioBase: (env.PUBLIC_AUDIO_BASE || '').replace(/\/$/, '') };
 }
 
 /** 変更をまとめて1つのコミットにして、下書きに保存する */
@@ -256,6 +257,11 @@ export default {
           const ref = url.searchParams.get('ref') === 'main' ? c.main : c.draft;
           const r = await gh(env, 'GET', `/repos/${c.repo}/contents/${c.base}${rel}?ref=${encodeURIComponent(ref)}`, null, 'application/vnd.github.raw');
           return json(r.ok ? { text: await r.text() } : { text: null });
+        }
+        if (path === '/api/vocadb-artist') {
+          const core = createCore({ YAML: null, constantsSrc: '', store: null, vocadbApi: env.VOCADB_API || 'https://vocadb.net' });
+          const r = await core.vocadbArtistSongs(url.searchParams.get('url'));
+          return json(r, r.status);
         }
         if (path === '/api/vocadb') {
           const core = createCore({ YAML: null, constantsSrc: '', store: null, vocadbApi: env.VOCADB_API || 'https://vocadb.net' });
