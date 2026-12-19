@@ -32,13 +32,14 @@ altTitles:
   - "Redstart"
 credits:
   - role: "作詞・作曲"
-    name: "しゅどう"
+    name: "syudou"
   - role: "イラスト"
     name: "優矢"
 image: "/images/songs/syudou-001.jpeg"
 imageRatio: "4:3"
 vocadb: 434516
 addedAt: "2026-12-16"
+publishedAt: "2026-12-17"
 lyrics: |-
   あの日見た幻が
 
@@ -79,7 +80,6 @@ lyrics: |-
   遠くへ行こう二人は手をつないだ
   開いた手握る地図を見れば
   そこには　無　という答えが広がる
-publishedAt: "2026-12-17"
 ---
 
 
