@@ -66,6 +66,7 @@ const links = [
           <div class="dates">
             <div><div class="label">投稿日</div><div class="big-num">{fmtDate(d.posted)}</div></div>
             {d.deleted && <div><div class="label">削除日</div><div class="big-num">{fmtDate(d.deleted)}</div></div>}
+            {d.duration && <div><div class="label">動画時間</div><div class="big-num">{d.duration}</div></div>}
             <div><div class="label">発掘状況</div><div class="status"><Status status={d.status} /></div></div>
           </div>
           <dl>

@@ -38,6 +38,23 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.flac': 'audio/flac' };
   const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'];
 
+  // ---- 動画時間（"4:05" / "1:02:30"）----
+  const secToDuration = (sec) => {
+    const n = Math.round(Number(sec));
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), x = String(n % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+  };
+  // 入力を整える。全角数字・全角コロン・「4分5秒」も受け付ける。形が正しくなければ ''
+  const fmtDuration = (raw) => {
+    const t = String(raw ?? '').normalize('NFKC').replace(/\s/g, '');
+    let m = t.match(/^(?:(\d+)時間)?(?:(\d+)分)?(?:(\d+)秒)?$/);
+    if (m && (m[1] || m[2] || m[3])) return secToDuration((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0));
+    m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/);
+    if (!m || +m[3] > 59 || (m[1] && +m[2] > 59)) return '';
+    return secToDuration((+m[1] || 0) * 3600 + +m[2] * 60 + +m[3]);
+  };
+
   // ---- Markdown（YAML の前書き＋本文）の読み書き ----
   function parseMd(text) {
     const m = text.replace(/^﻿/, '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -59,7 +76,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   function loadSongs() {
     return listIds(SONGS_DIR).map((id) => {
       const { data, body } = parseMd(store.read(`${SONGS_DIR}/${id}.md`));
-      for (const k of ['posted', 'deleted', 'addedAt', 'publishedAt']) if (data[k] !== undefined) data[k] = str(data[k]);
+      for (const k of ['posted', 'deleted', 'addedAt', 'publishedAt', 'duration']) if (data[k] !== undefined) data[k] = str(data[k]);
       // 以前の形式のデータに合わせる（page がなければページあり、旧「状態」は未発掘）
       if (data.page === undefined) data.page = true;
       if (!STATUSES.includes(data.status)) data.status = '未発掘';
@@ -118,6 +135,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     const vocals = [...new Set(arr('vocals').map(fixVocal))]; if (vocals.length) d.vocals = vocals;
     if (s('posted')) { d.posted = s('posted'); if (!DATE_RE.test(d.posted)) e.push('投稿日は YYYY-MM-DD（または YYYY-MM / YYYY）で入力してください'); }
     if (s('deleted')) { d.deleted = s('deleted'); if (!DATE_RE.test(d.deleted)) e.push('削除日の形式が正しくありません'); }
+    if (s('duration')) { const du = fmtDuration(s('duration')); if (du) d.duration = du; else e.push('動画時間は 4:05 や 1:02:30 の形で入力してください'); }
     d.status = s('status'); if (!STATUSES.includes(d.status)) e.push('発掘状況を選んでください');
     const posts = (Array.isArray(input.posts) ? input.posts : [])
       .map((p) => { const o = { host: tidy(p.host ?? '') }; if (clean(p.id)) o.id = tidy(p.id); if (clean(p.url)) o.url = clean(p.url); o.state = POST_STATES.includes(p.state) ? p.state : '削除済み'; return o; })
@@ -499,7 +517,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     const id = vocadbIdFrom(rawUrl);
     if (!id) return { status: 400, errors: ['VocaDB の曲のURL（https://vocadb.net/S/12345 の形）を入れてください'] };
     let s;
-    try { s = await vocadbGet(id, 'Artists,Names,PVs'); }
+    try { s = await vocadbGet(id, 'Artists,Names,PVs,Lyrics'); }
     catch (err) {
       if (err.status === 404) return { status: 404, errors: [`VocaDB に曲 ${id} が見つかりません`] };
       return { status: 502, errors: ['VocaDB に接続できませんでした。パソコンがインターネットにつながっているか確認してください'] };
@@ -541,6 +559,10 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       // 別表記：曲名・ローマ字表記以外の名前（英語名など）
       altTitles: [...new Set(names.map((n) => n.value).filter((x) => x && x !== (jp || s.defaultName || s.name) && x !== romaji))],
       songType: s.songType || '',
+      // 動画時間：VocaDB の曲の長さ。なければ最初に投稿された動画の長さ
+      duration: secToDuration(s.lengthSeconds) || secToDuration(pv?.length),
+      // 歌詞：日本語の元の歌詞だけ（訳やローマ字は入れない）
+      lyrics: String((s.lyrics || []).find((l) => l.translationType === 'Original' && (l.cultureCodes || [l.cultureCode]).some((c) => String(c || '').toLowerCase().startsWith('ja')))?.value || '').replace(/\r\n/g, '\n').trim(),
       original: null,
     };
     if (s.originalVersionId) {
