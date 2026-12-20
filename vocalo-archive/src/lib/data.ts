@@ -58,8 +58,13 @@ export function postsOf(d: Song['data']) {
 const byReading = (a: Producer, b: Producer) => a.data.reading.localeCompare(b.data.reading, 'ja');
 /** 並び順：番号 → 投稿日 → 記録した日（不明なものは後ろ） */
 const cmp = (a?: string, b?: string) => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0);
-export const songOrder = (a: Song, b: Song) =>
-  cmp(a.data.no, b.data.no) || cmp(a.data.posted, b.data.posted) || cmp(a.data.addedAt, b.data.addedAt) || a.id.localeCompare(b.id);
+// 曲名だけ登録した曲（〇〇-draft-3 など）の、追加した順の番号
+const draftNo = (id: string) => Number(id.match(/-draft-(\d+)$/)?.[1] ?? Infinity);
+// 並び順：ページのある曲は番号順。番号のない曲はその後ろに、最初に追加した順（記録した日 → 追加した順）
+export const songOrder = (a: Song, b: Song) => {
+  if (a.data.no || b.data.no) return cmp(a.data.no, b.data.no) || a.id.localeCompare(b.id);
+  return cmp(a.data.addedAt, b.data.addedAt) || draftNo(a.id) - draftNo(b.id) || a.id.localeCompare(b.id);
+};
 
 /** 全曲と全Pを読み込み、曲にP名を付けて返す */
 export async function loadAll() {

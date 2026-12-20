@@ -262,10 +262,11 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
 
   // ---- 曲・P の保存と削除 ----
   // 曲のファイル名（ID）：ページを公開した曲は「ボカロPのID-番号」、ページのない曲は「ボカロPのID-draft-連番」（URL には出ない）
+  // 曲名だけ登録した曲の ID。今ある番号のいちばん大きいものの次にする（あとから追加した曲ほど番号が大きく、追加した順に並ぶ）
   function draftId(pid, taken) {
-    let k = 1;
-    while (taken.includes(`${pid}-draft-${k}`)) k++;
-    return `${pid}-draft-${k}`;
+    const re = new RegExp(`^${pid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-draft-(\\d+)$`);
+    const max = Math.max(0, ...taken.map((x) => Number(x.match(re)?.[1] || 0)));
+    return `${pid}-draft-${max + 1}`;
   }
 
   /** 曲のファイル名を変え、画像のファイル名とほかの曲からのリンクも合わせる */
