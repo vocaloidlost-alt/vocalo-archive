@@ -57,7 +57,7 @@ async function verifyPassword(req, env) {
   const c = cookie(req, 'admin_session');
   return c && sameStr(c, await sessionToken(env)) ? 'password' : null;
 }
-const loginPage = (msg = '') => new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ログイン | 管理画面</title>
+const loginPage = (msg = '') => new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ログイン | 管理画面</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WIKI管理"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="theme-color" content="#1a1a1c">
 <style>body{margin:0;font:17px/1.6 system-ui,'Noto Sans JP',sans-serif;background:#f4f5f7;color:#1a1a1c}main{max-width:420px;margin:15vh auto;padding:0 16px}h1{font-size:24px}
 label{display:block;font-weight:700;font-size:14px;margin:24px 0 8px}input{width:100%;box-sizing:border-box;height:48px;border:1px solid #666;border-radius:8px;padding:0 16px;font-size:16px}
 button{margin-top:16px;width:100%;height:48px;border:0;border-radius:8px;background:#1a1a1c;color:#fff;font-weight:700;font-size:16px}p.err{color:#ce0000;font-weight:700}</style></head>

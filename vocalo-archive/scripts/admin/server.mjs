@@ -129,7 +129,7 @@ async function uploadAudio(id, ext, buf) {
 
 
 // ---- HTTP ----
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.webmanifest': 'application/manifest+json' };
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
@@ -189,7 +189,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET') {
       if (path === '/') return serveFile(res, join(PUBLIC_DIR, 'index.html'));
-      if (['/app.js', '/admin.css', '/core.mjs', '/yomi.mjs'].includes(path)) return serveFile(res, join(PUBLIC_DIR, path.slice(1)));
+      if (['/app.js', '/admin.css', '/core.mjs', '/yomi.mjs', '/manifest.webmanifest'].includes(path) || /^\/app-icons\/[a-z0-9-]+\.(png|svg)$/.test(path)) return serveFile(res, join(PUBLIC_DIR, path.slice(1)));
       if (path === '/site.css') return serveFile(res, join(ROOT, 'src/styles/global.css'));
       if (path.startsWith('/images/') && !path.includes('..')) return serveFile(res, join(ROOT, 'public', path));
       if (path === '/api/mode') return send(res, 200, { mode: 'local' });
