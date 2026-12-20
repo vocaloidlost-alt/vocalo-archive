@@ -7,9 +7,9 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { tmpdir, networkInterfaces } from 'node:os';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import * as YAML from 'yaml';
-import { createCore } from './public/core.mjs';
+import { createCore, updatePathOk } from './public/core.mjs';
 
 const ADMIN_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(ADMIN_DIR, '..', '..');
@@ -216,6 +216,32 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && path === '/api/upload/audio') {
       return reply(res, await uploadAudio(url.searchParams.get('id') || '', (url.searchParams.get('ext') || '').toLowerCase(), await readBody(req, 300e6)));
+    }
+    // 更新ファイルの取り込み：今のファイルとの違いを調べる（git と同じ方法で中身の指紋を作る）
+    if (req.method === 'POST' && path === '/api/update/check') {
+      const { paths } = JSON.parse(await readBody(req, 1e6));
+      const shas = {};
+      for (const p of Array.isArray(paths) ? paths : []) {
+        if (!updatePathOk(p)) continue;
+        const f = join(ROOT, p);
+        if (!existsSync(f)) { shas[p] = null; continue; }
+        const buf = readFileSync(f);
+        shas[p] = createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+      }
+      return send(res, 200, { shas });
+    }
+    // 更新ファイルの取り込み：ファイルを書き込む
+    if (req.method === 'POST' && path === '/api/update/apply') {
+      const { files } = JSON.parse(await readBody(req, 60e6));
+      const list = Array.isArray(files) ? files : [];
+      const bad = list.filter((x) => !updatePathOk(x.path)).map((x) => x.path);
+      if (bad.length) return send(res, 400, { errors: [`取り込めないファイルが含まれています：${bad.join('、')}`] });
+      for (const x of list) {
+        const f = join(ROOT, x.path);
+        mkdirSync(dirname(f), { recursive: true });
+        writeFileSync(f, Buffer.from(String(x.base64 || ''), 'base64'));
+      }
+      return send(res, 200, { count: list.length, admin: list.some((x) => x.path.startsWith('scripts/admin/')) });
     }
     if (req.method === 'POST' && path === '/api/publish') {
       const { message } = JSON.parse(await readBody(req, 1e5));

@@ -4,6 +4,11 @@
 //   list(dir) → ファイル名の配列 / read(path) → 文字列 / write(path, 文字列か Uint8Array)
 //   remove(path) / exists(path) / rename(from, to)
 // path はプロジェクトのフォルダからの相対パス（例: src/content/songs/xxx.md）
+// ---- 更新ファイルの取り込み（管理画面から zip で入れる）で、書き換えてよいファイルか ----
+// 曲・ボカロPのデータ、秘密の設定、作業用のフォルダは取り込まない
+const UPDATE_DENY = /^(src\/content\/|node_modules\/|\.git\/|dist\/|\.wrangler\/|\.astro\/|__MACOSX\/)|(^|\/)(\.env[^/]*|\.dev\.vars|\.DS_Store|Thumbs\.db)$/;
+export const updatePathOk = (p) => typeof p === 'string' && p.length > 0 && p.length < 300 && !p.startsWith('/') && !p.includes('\\') && !p.split('/').some((x) => x === '..' || x === '.' || x === '') && !UPDATE_DENY.test(p);
+
 export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fetch.bind(globalThis), r2 = false, audioBase = '', vocadbApi = 'https://vocadb.net', mode = 'local' }) {
   const SONGS_DIR = 'src/content/songs';
   const PRODUCERS_DIR = 'src/content/producers';
@@ -82,7 +87,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   const tidy = (v) => (typeof v === 'string' ? v.replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/～/g, '〜').replace(/[ \u3000\t]+/g, ' ').trim() : v);
   const PRESETS = {
     vocals: readList('VOCAL_PRESETS'), hosts: readList('HOST_PRESETS'), sources: readList('SOURCE_PRESETS'),
-    links: readList('LINK_LABEL_PRESETS'), events: readList('EVENT_PRESETS'),
+    links: readList('LINK_LABEL_PRESETS'), events: readList('EVENT_PRESETS'), songStatus: readList('SONG_STATUS_PRESETS'),
   };
   const VOCAL_FIX = new Map(readList('VOCAL_ALIASES').map((x) => x.split('=')).filter((x) => x.length === 2).map(([a, b]) => [tidy(a).toLowerCase(), tidy(b)]));
   const fixVocal = (v) => VOCAL_FIX.get(tidy(v).toLowerCase()) || tidy(v);
@@ -222,16 +227,31 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       if (!l.label) e.push('リンクのラベルを入力してください');
       if (!isUrl(l.url)) e.push(`リンク「${l.label}」のURLの形式が正しくありません`);
     }
-    // 出来事の年表（古い順に並べる）
-    const events = (Array.isArray(input.events) ? input.events : [])
-      .map((x) => ({ date: tidy(x.date ?? ''), text: tidy(x.text ?? '') }))
-      .filter((x) => x.date || x.text);
+    // ---- プロフィール（欄ごとに分けた形） ----
+    // 主な活動の場（複数）
+    const platforms = [...new Set((Array.isArray(input.platforms) ? input.platforms : []).map(tidy).filter(Boolean))];
+    if (platforms.length) d.platforms = platforms;
+    // 活動歴：並べた順のまま保存する。kind が debut / last の行は「曲名」から文を作る
+    const events = (Array.isArray(input.events) ? input.events : []).map((x) => {
+      const o = {};
+      const date = tidy(x.date ?? '');
+      if (date) o.date = date;
+      if (x.kind === 'debut' || x.kind === 'last') { o.kind = x.kind; const song = clean(x.song ?? ''); if (song) o.song = song; }
+      else { const t = tidy(x.text ?? ''); if (t) o.text = t; }
+      return o;
+    }).filter((x) => (x.kind ? x.date || x.song : x.date || x.text));
     for (const x of events) {
-      if (!x.date) e.push(`出来事「${x.text}」の日付を入力してください`);
-      else if (!DATE_RE.test(x.date)) e.push(`出来事「${x.text}」の日付は YYYY・YYYY-MM・YYYY-MM-DD のどれかで入力してください`);
-      if (!x.text) e.push(`${x.date} の出来事を入力してください`);
+      const what = x.kind === 'debut' ? 'デビュー' : x.kind === 'last' ? '最後の楽曲' : `「${x.text || ''}」`;
+      if (x.date && !DATE_RE.test(x.date)) e.push(`活動歴（${what}）の日付は YYYY・YYYY-MM・YYYY-MM-DD のどれかで入力してください`);
+      if (!x.kind && !x.text) e.push(`活動歴の ${x.date} の出来事を入力してください`);
     }
-    if (events.length) d.events = events.sort((a, b) => a.date.localeCompare(b.date));
+    if (events.length) d.events = events;
+    // 楽曲状況（定型文から選ぶ＋一言）
+    const songStatus = [...new Set((Array.isArray(input.songStatus) ? input.songStatus : []).map(clean).filter(Boolean))];
+    if (songStatus.length) d.songStatus = songStatus;
+    if (tidy(input.songStatusNote ?? '')) d.songStatusNote = tidy(input.songStatusNote);
+    // 欄ごとに分けた形で保存したことの印（本文は「補足」として扱う）
+    if (input.profile) d.profile = 2;
     return { data: d, errors: e };
   }
 

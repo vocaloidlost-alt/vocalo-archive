@@ -88,3 +88,27 @@ export function activeSpan(p: Producer, rows: SongRow[]) {
   const ys = rows.map((r) => r.song.data.posted).filter(Boolean).map((d) => year(d!)).sort();
   return ys.length ? (ys[0] === ys.at(-1) ? ys[0] : `${ys[0]}–${ys.at(-1)}`) : '不明';
 }
+
+// ---- ボカロPのプロフィール（欄ごとに分けた形）から文を作る ----
+const yearOf = (v?: string) => (v && v !== '不明' ? `${v.slice(0, 4)}年` : '');
+const joinPlaces = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? '' : xs.length === 2 ? `${xs[0]}と${xs[1]}` : xs.join('・'));
+/** 最初の1文：「2010年から2013年までニコニコ動画を中心に活動していたボカロP。」 */
+export function producerLead(d: { activeFrom?: string; activeTo?: string; activity?: string; platforms?: string[] }) {
+  const active = d.activity === '活動中';
+  const from = yearOf(d.activeFrom), to = active ? '' : yearOf(d.activeTo);
+  const span = from && to ? (from === to ? `${from}に` : `${from}から${to}まで`) : from ? `${from}から` : to ? `${to}まで` : '';
+  const place = d.platforms?.length ? `${joinPlaces(d.platforms)}を中心に` : '';
+  return `${span}${place}${active ? '活動している' : '活動していた'}ボカロP。`;
+}
+/** 活動歴の日付：2012-04 → 2012年4月 */
+export const jpDate = (v?: string) => {
+  if (!v) return '';
+  const [y, m, dd] = v.split('-');
+  return `${y}年${m ? `${Number(m)}月` : ''}${dd ? `${Number(dd)}日` : ''}`;
+};
+/** 活動歴の1行の文 */
+export function eventText(x: { kind?: string; song?: string; text?: string }) {
+  if (x.kind === 'debut') return x.song ? `「${x.song}」でデビュー` : 'デビュー';
+  if (x.kind === 'last') return x.song ? `「${x.song}」を最後に楽曲の更新が停止` : '楽曲の更新が停止';
+  return x.text ?? '';
+}

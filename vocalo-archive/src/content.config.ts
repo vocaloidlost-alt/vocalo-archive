@@ -38,7 +38,13 @@ const producers = defineCollection({
       )
       .default([]),
     // 出来事の年表（デビュー・活動休止など）。date は YYYY / YYYY-MM / YYYY-MM-DD
-    events: z.array(z.object({ date, text: z.string() })).default([]),
+    // ---- プロフィール（欄ごとに分けた形。profile: 2 のとき、本文は「補足」として表示する） ----
+    platforms: z.array(z.string()).default([]),
+    // 活動歴。kind が debut / last の行は song（曲名）から文を作る
+    events: z.array(z.object({ date: optDate, text: z.string().optional(), kind: z.enum(['debut', 'last']).optional(), song: z.string().optional() })).default([]),
+    songStatus: z.array(z.string()).default([]),
+    songStatusNote: z.string().optional(),
+    profile: z.number().optional(),
   }),
 });
 

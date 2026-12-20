@@ -24,6 +24,11 @@ const ICONS = {
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
   next: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  dn: '<path d="m6 9 6 6 6-6"/>',
+  grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
   wand: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -375,6 +380,7 @@ async function route() {
   else if (view === 'producer') viewProducerForm(v, arg ? decodeURIComponent(arg) : null);
   else if (view === 'todo') viewTodo(v);
   else if (view === 'publish') viewPublish(v);
+  else if (view === 'update') viewUpdate(v);
   else viewSongs(v);
   if (view !== 'songs' && h !== '') window.scrollTo(0, 0);
 }
@@ -595,10 +601,56 @@ const albumRow = (a = {}) => `<div class="row-card" data-album><div class="row-t
   ${field('名前', text('a-title', a.title, 'placeholder="1st アルバム『温室の記録』"'))}
   <div class="grid2">${field('頒布・発売（任意）', text('a-release', a.release, 'placeholder="2012-10-28 ボーマス22 など"'))}${field('URL（任意）', `<input type="url" name="a-url" value="${esc(a.url ?? '')}" placeholder="https://">`)}</div>
   </div><button type="button" class="icon-btn" data-remove-row aria-label="この収録先を外す">${icon('trash')}</button></div></div>`;
-const eventRow = (x = {}) => `<div class="row-card" data-event><div class="row-top"><div class="grid2" style="flex:1;grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
-  ${field('日付', text('e-date', x.date, 'class="mono-in" placeholder="2013-04"'))}
-  ${field('出来事', text('e-text', x.text, 'placeholder="ブログで活動休止を告知" list="event-list"'))}
-  </div><button type="button" class="icon-btn" data-remove-row aria-label="この出来事を外す">${icon('trash')}</button></div></div>`;
+// 活動歴の1行。kind が debut / last の行は、曲名から「「曲名」でデビュー」などの文を作る
+const EVENT_KINDS = { debut: ['デビュー曲', '「曲名」でデビュー と表示します'], last: ['最後の楽曲', '「曲名」を最後に楽曲の更新が停止 と表示します'] };
+const eventRow = (x = {}) => `<div class="row-card ev-row" data-event data-kind="${esc(x.kind || '')}"><div class="row-top">
+  <div class="ev-move"><span class="ev-grip" title="ドラッグで並べ替え（PC）" aria-hidden="true">${icon('grip', 18)}</span><button type="button" class="icon-btn" data-ev-move="up" aria-label="上へ">${icon('up', 20)}</button><button type="button" class="icon-btn" data-ev-move="down" aria-label="下へ">${icon('dn', 20)}</button></div>
+  <div class="grid2 ev-grid" style="flex:1">
+    ${field('日付', text('e-date', x.date, 'class="mono-in" placeholder="2012-04"'))}
+    ${x.kind && EVENT_KINDS[x.kind] ? field(EVENT_KINDS[x.kind][0], text('e-song', x.song, 'list="psong-list" placeholder="曲名"'), { hint: EVENT_KINDS[x.kind][1] }) : field('出来事', text('e-text', x.text, 'placeholder="活動休止を告知" list="event-list"'))}
+  </div><button type="button" class="icon-btn" data-remove-row aria-label="この行を外す">${icon('trash')}</button></div></div>`;
+// 最初の1文（サイトと同じ作り方）
+function producerLead(d) {
+  const yr = (v) => (v && v !== '不明' ? `${String(v).slice(0, 4)}年` : '');
+  const active = d.activity === '活動中';
+  const from = yr(d.activeFrom), to = active ? '' : yr(d.activeTo);
+  const span = from && to ? (from === to ? `${from}に` : `${from}から${to}まで`) : from ? `${from}から` : to ? `${to}まで` : '';
+  const xs = d.platforms || [];
+  const place = xs.length ? `${xs.length === 1 ? xs[0] : xs.length === 2 ? `${xs[0]}と${xs[1]}` : xs.join('・')}を中心に` : '';
+  return `${span}${place}${active ? '活動している' : '活動していた'}ボカロP。`;
+}
+// 前の形（1つの文章）のプロフィールを、欄ごとに分ける。分けられなかった部分は「補足」に残す
+function parseProfile(body) {
+  const out = { platforms: [], events: [], songStatus: [], rest: '', from: '', to: '' };
+  const rest = [];
+  let sec = '', lastHead = '';
+  const pushRest = (line) => { if (sec && lastHead !== sec) { rest.push('', `**${sec}**`, ''); lastHead = sec; } rest.push(line); };
+  const presets = preset('songStatus');
+  for (const raw of String(body || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const h = line.match(/^\*\*(.+?)\*\*$/);
+    if (h) { sec = h[1]; continue; }
+    if (!line) { if (rest.length && rest[rest.length - 1] !== '') rest.push(''); continue; }
+    if (line.includes('〇〇')) continue; // 書き換えていないひな形の部分
+    const item = line.replace(/^[-・*]\s*/, '');
+    if (!sec) {
+      const m = line.match(/^(?:(\d{4})年(?:から|に))?(?:(\d{4})年まで)?(.*?)を中心に活動(?:していた|している)ボカロP。?$/);
+      if (m) { out.from = m[1] || ''; out.to = m[2] || ''; m[1] = m[3]; let xs = m[1].split(/[・、]/).map((x) => x.trim()).filter(Boolean); if (xs.length === 1 && xs[0].includes('と')) xs = xs[0].split('と'); out.platforms = xs; continue; }
+      if (/^(?:\d{4}年(?:から|に))?(?:\d{4}年まで)?活動(?:していた|している)ボカロP。?$/.test(line)) continue;
+      pushRest(line);
+    } else if (sec === '活動歴') {
+      const m = item.match(/^(\d{4})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?[：:]\s*(.+)$/);
+      if (!m) { pushRest(line); continue; }
+      const date = [m[1], m[2] && m[2].padStart(2, '0'), m[3] && m[3].padStart(2, '0')].filter(Boolean).join('-');
+      const t = m[4].trim();
+      const deb = t.match(/^「(.+)」でデビュー$/), last = t.match(/^「(.+)」を最後に楽曲の更新が停止/);
+      out.events.push(deb ? { date, kind: 'debut', song: deb[1] } : last ? { date, kind: 'last', song: last[1] } : { date, text: t });
+    } else if (sec === '楽曲状況' && presets.includes(item)) out.songStatus.push(item);
+    else pushRest(line);
+  }
+  out.rest = rest.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out;
+}
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
@@ -1144,16 +1196,7 @@ function previewHtml(d) {
 }
 
 // ---------- ボカロP の追加（曲のフォームから） ----------
-const PROFILE_TEMPLATE = `〇〇年から〇〇年まで〇〇を中心に活動していたボカロP。
-
-**活動歴**
-
-- 〇〇年〇〇月：「〇〇」でデビュー
-- 〇〇年〇〇月：「〇〇」を最後に楽曲の更新が停止
-
-**アカウント状況**
-
-**楽曲状況**`;
+// （プロフィールのひな形は、欄ごとに分けた形になったため使わない）
 
 function quickAddProducer(onAdded, presetName = '') {
   openDialog('新しいボカロPを追加', `
@@ -1176,7 +1219,7 @@ function quickAddProducer(onAdded, presetName = '') {
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: null, data: { name: f.elements.name.value, reading: f.elements.reading.value, aliases: [], links: [], activity: '不明' }, body: PROFILE_TEMPLATE });
+      const res = await api('POST', '/api/producer', { id: f.elements.id.value.trim(), prevId: null, data: { name: f.elements.name.value, reading: f.elements.reading.value, aliases: [], links: [], activity: '不明', profile: 2 }, body: '' });
       const keepDirty = dirty;
       await load();
       dirty = keepDirty;
@@ -1200,6 +1243,94 @@ function viewProducers(v) {
     ${list.length ? list.map((p) => `<tr><td class="t"><a href="#producer/${encodeURIComponent(p.id)}">${esc(p.data.name)}</a><span class="sub">${esc(p.data.reading)}　<span class="mono">${esc(p.id)}</span></span></td><td>${esc(p.data.activity || '不明')}</td><td class="mono">${count(p.id)}</td></tr>`).join('')
       : '<tr><td colspan="3" class="empty">まだボカロPがいません。「ボカロPを追加」から登録してください。</td></tr>'}
     </tbody></table>`;
+}
+
+// ---------- 更新ファイルの取り込み（送られてきた zip をそのまま入れる） ----------
+// zip を読む（ブラウザに入っている展開の仕組みを使う。追加の部品はいらない）
+async function readZip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('zip ファイルではないようです');
+  const n = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip の中身を読めませんでした');
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen)).replace(/\\/g, '/');
+    p += 46 + nlen + elen + clen;
+    if (name.endsWith('/')) continue;
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    const data = u8.subarray(start, start + csize);
+    let bytes;
+    if (method === 0) bytes = data.slice();
+    else if (method === 8) bytes = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else throw new Error(`対応していない圧縮の形式です（${name}）`);
+    out.push({ name, bytes });
+  }
+  return out;
+}
+// zip の中身が「update-〇〇」などのフォルダに入っていても、プロジェクトの中の場所に直す
+const PROJECT_TOP = ['src', 'scripts', 'public', 'package.json', 'package-lock.json', 'astro.config.mjs', 'wrangler.jsonc', 'README.md', 'tsconfig.json', '.gitignore', '.env.example'];
+function toProjectPaths(names) {
+  let parts = names.map((x) => x.split('/'));
+  while (parts.length && parts.every((x) => x.length > 1 && x[0] === parts[0][0]) && !PROJECT_TOP.includes(parts[0][0])) parts = parts.map((x) => x.slice(1));
+  return parts.map((x) => x.join('/'));
+}
+const UPDATE_DENY = /^(src\/content\/|node_modules\/|\.git\/|dist\/|\.wrangler\/|\.astro\/|__MACOSX\/)|(^|\/)(\.env[^/]*|\.dev\.vars|\.DS_Store|Thumbs\.db)$/;
+const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+async function gitSha(u8) {
+  if (!crypto.subtle) return null; // http で開いたスマホ（LAN の場合）などでは計算できない
+  const head = new TextEncoder().encode(`blob ${u8.length}\0`);
+  const all = new Uint8Array(head.length + u8.length); all.set(head); all.set(u8, head.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function viewUpdate(v) {
+  v.innerHTML = `
+    <div class="page-head"><div><a href="#publish" class="linkish">${icon('back')}公開</a><h1>更新ファイルの取り込み</h1>
+      <p>送られてきた更新用の zip を、展開せずにそのまま選びます。取り込んだファイルは下書きに入り、「公開」でサイトと管理画面に反映されます。</p></div></div>
+    <div class="field upd-pick"><span class="label">更新用の zip</span>
+      <input type="file" id="upd-file" accept=".zip,application/zip,application/x-zip-compressed">
+      <span class="hint">曲・ボカロPのデータ（src/content）や秘密の設定（.env など）は、zip に入っていても取り込みません。</span></div>
+    <div id="upd-res"></div>`;
+  let files = [];
+  $('#upd-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    const res = $('#upd-res');
+    if (!file) return;
+    res.innerHTML = '<p class="loading">zip を読んでいます…</p>';
+    try {
+      const entries = (await readZip(await file.arrayBuffer())).filter((x) => !/^__MACOSX\//.test(x.name) && !/(^|\/)\.DS_Store$/.test(x.name));
+      const paths = toProjectPaths(entries.map((x) => x.name));
+      const all = entries.map((x, i) => ({ path: paths[i], bytes: x.bytes }));
+      const skip = all.filter((x) => UPDATE_DENY.test(x.path));
+      files = all.filter((x) => !UPDATE_DENY.test(x.path));
+      for (const x of files) x.sha = await gitSha(x.bytes);
+      const { shas } = await api('POST', '/api/update/check', { paths: files.map((x) => x.path) });
+      for (const x of files) x.state = shas[x.path] === null || shas[x.path] === undefined ? 'new' : !x.sha ? 'unknown' : shas[x.path] === x.sha ? 'same' : 'changed';
+      const LABEL = { new: ['新しいファイル', 'chip'], changed: ['変わるファイル', 'chip warn'], same: ['同じ内容', 'chip muted'], unknown: ['上書きする', 'chip'] };
+      const todo = files.filter((x) => x.state !== 'same');
+      res.innerHTML = `
+        <h2 class="title-l" style="margin-top:32px">${esc(file.name)}：${files.length}ファイル</h2>
+        <ul class="changes upd-list">${files.map((x) => `<li><span class="${LABEL[x.state][1]}">${LABEL[x.state][0]}</span><span class="path">${esc(x.path)}</span></li>`).join('')}</ul>
+        ${skip.length ? `<div class="notice" style="margin-top:16px"><h2>取り込まないファイル（${skip.length}件）</h2><ul>${skip.map((x) => `<li class="mono" style="font-size:14px">${esc(x.path)}</li>`).join('')}</ul></div>` : ''}
+        ${files.some((x) => x.path.startsWith('scripts/admin/')) ? `<p class="hint" style="margin-top:16px">管理画面のプログラムが含まれています。${CLOUD ? '公開してから数分で管理画面が新しくなります（そのあとページを読み込み直してください）。' : '取り込んだあと、管理画面を起動し直すと新しくなります。'}</p>` : ''}
+        <div class="actions" style="margin-top:24px"><button type="button" class="btn btn-primary" id="upd-go" ${todo.length ? '' : 'disabled'}>${icon('upload')}${todo.length ? `${todo.length}ファイルを取り込む` : '取り込む変更はありません'}</button></div>`;
+      $('#upd-go')?.addEventListener('click', async () => {
+        const btn = $('#upd-go');
+        btn.disabled = true;
+        btn.textContent = '取り込んでいます…';
+        try {
+          const r = await api('POST', '/api/update/apply', { files: todo.map((x) => ({ path: x.path, base64: toB64(x.bytes) })), message: `更新ファイルを取り込み: ${file.name}` });
+          res.innerHTML = `<div class="notice" role="status"><h2>${icon('check')}${r.count}ファイルを取り込みました</h2>
+            <p>${CLOUD ? '下書きに入りました。' : 'フォルダのファイルを書き換えました。'}「公開」から送ると、サイト${r.admin ? 'と管理画面' : ''}に反映されます。${r.admin && !CLOUD ? '管理画面は、起動し直すと新しくなります。' : ''}</p>
+            <div class="actions"><a class="btn btn-primary" href="#publish">公開画面へ</a></div></div>`;
+        } catch (err) { res.insertAdjacentHTML('beforeend', errorBox(err.errors || [String(err.message || err)], '取り込めませんでした')); btn.disabled = false; btn.textContent = 'もう一度取り込む'; }
+      });
+    } catch (err) { res.innerHTML = errorBox(err.errors || [String(err.message || err)], 'zip を読めませんでした'); }
+  });
 }
 
 // ---------- VocaDB からボカロPの曲を取り込む（曲名だけ） ----------
@@ -1301,7 +1432,11 @@ function collectProducer(f) {
       activeFrom: f.elements.activeFrom.value, activeTo: f.elements.activeTo.value,
       activity: $('[name="activity"]:checked', f)?.value ?? '不明',
       links: $$('[data-link]', f).map((r) => ({ label: $('[name="l-label"]', r).value, url: $('[name="l-url"]', r).value, kind: $('[name="l-kind"]', r).value, state: $('[name="l-state"]', r).value })),
-      events: $$('[data-event]', f).map((r) => ({ date: $('[name="e-date"]', r).value, text: $('[name="e-text"]', r).value })),
+      platforms: multiValues(f, 'platforms'),
+      events: $$('[data-event]', f).map((r) => (r.dataset.kind ? { kind: r.dataset.kind, date: $('[name="e-date"]', r).value, song: $('[name="e-song"]', r).value } : { date: $('[name="e-date"]', r).value, text: $('[name="e-text"]', r).value })),
+      songStatus: $$('[name="songStatus"]:checked', f).map((i) => i.value),
+      songStatusNote: f.elements.songStatusNote.value,
+      profile: 2,
     },
     body: f.elements.body.value,
   };
@@ -1312,7 +1447,18 @@ function viewProducerForm(v, id, restore) {
   if (id && !p) { v.innerHTML = `<p>ボカロP「${esc(id)}」が見つかりません。</p><p><a href="#producers">ボカロPの一覧へ</a></p>`; return; }
   const dkey = draftKey('producer', id);
   const draft = restore ? null : ls.get(dkey);
-  const d = restore ? { aliases: [], links: [], activity: '不明', ...restore.data } : p?.data ?? { aliases: [], links: [], activity: '不明' };
+  let d = restore ? { aliases: [], links: [], activity: '不明', ...restore.data } : p?.data ?? { aliases: [], links: [], activity: '不明' };
+  let bodyText = restore ? restore.body : p ? p.body : '';
+  // 前の形（1つの文章）のプロフィールなら、開いたときに欄ごとに分ける（保存するまでは元のまま）
+  let converted = false;
+  if (!restore && p && !p.data.profile && (p.body || '').trim()) {
+    const x = parseProfile(p.body);
+    d = { ...d, platforms: d.platforms?.length ? d.platforms : x.platforms, events: [...(d.events || []), ...x.events], songStatus: x.songStatus, activeFrom: d.activeFrom || x.from, activeTo: d.activeTo || x.to };
+    bodyText = x.rest;
+    converted = true;
+  }
+  const evs = d.events?.length ? d.events : [{ kind: 'debut' }, { kind: 'last' }];
+  const ssOpts = [...new Set([...preset('songStatus'), ...(d.songStatus || [])])];
   const siteLink = p && D.siteUrl ? `<div class="actions site-link"><a class="btn btn-sm" href="${esc(D.siteUrl)}/p/${encodeURIComponent(p.id)}/" target="_blank" rel="noopener">${icon('external', 16)}サイトでこのページを見る</a><span class="hint">まだ公開していない変更は、サイトには出ていません。</span></div>` : '';
   const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)).sort(songOrder) : [];
   v.innerHTML = `
@@ -1350,16 +1496,23 @@ function viewProducerForm(v, id, restore) {
         </div>
       </fieldset>
       <fieldset class="fs"><legend>プロフィール</legend>
-        ${field('プロフィール', `${mdBar()}<textarea name="body" class="tall">${esc(restore ? restore.body : p ? p.body : PROFILE_TEMPLATE)}</textarea>`, { hint: '「〇〇」の部分を書き換えてください。空行で段落が分かれ、**見出し** や「- 」の箇条書きが使えます。' })}
+        ${converted ? '<div class="notice warn"><h2>プロフィールを欄ごとに分けました</h2><p>前の形の文章を、下の欄に自動で分けました（まだ保存されていません）。分けられなかった部分は「補足」に残しています。確かめてから保存してください。</p></div>' : ''}
+        <div class="field"><span class="label">主な活動の場</span>${multi('platforms', d.platforms || [], 'platform-list', 'ニコニコ動画 など。入力して Enter')}<span class="hint">複数選べます。最初の1文に使います。</span></div>
+        <div class="lead-pv"><span class="label">最初の1文（活動開始・終了・活動状況・主な活動の場から自動で作ります）</span><p id="lead-pv"></p></div>
+        <div class="field"><span class="label">活動歴</span><span class="hint">上から順に表示します。「上へ」「下へ」で並べ替えられます（PCではドラッグでも動かせます）。日付は 2012 / 2012-04 / 2012-04-01 のどれでも入力できます。</span>
+          <div class="rows" id="events">${evs.map(eventRow).join('')}</div>
+          <div class="actions"><button type="button" class="btn btn-sm" id="add-event">${icon('plus', 16)}出来事を追加</button><button type="button" class="btn btn-sm" data-add-kind="debut">${icon('plus', 16)}デビューの行</button><button type="button" class="btn btn-sm" data-add-kind="last">${icon('plus', 16)}最後の楽曲の行</button></div>
+        </div>
+        <div class="field"><span class="label">楽曲状況</span>
+          <div class="choices ss">${ssOpts.map((t) => `<label class="choice"><input type="checkbox" name="songStatus" value="${esc(t)}" ${(d.songStatus || []).includes(t) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>
+          ${text('songStatusNote', d.songStatusNote, 'placeholder="一言書き足す（任意）"')}
+          <span class="hint">当てはまるものをすべて選びます。定型文は src/lib/presets.ts で増やせます。</span>
+        </div>
+        ${field('補足（自由に書く）', `${mdBar()}<textarea name="body" class="tall">${esc(bodyText)}</textarea>`, { hint: '上の欄に入らないこと。サイトでは楽曲状況の下に表示します。空行で段落が分かれ、**見出し** や「- 」の箇条書きが使えます。' })}
       </fieldset>
       <fieldset class="fs"><legend>リンク</legend>
         <div class="rows" id="links">${(d.links || []).map(linkRow).join('')}</div>
         <div><button type="button" class="btn btn-sm" id="add-link">${icon('plus', 16)}リンクを追加</button></div>
-      </fieldset>
-      <fieldset class="fs"><legend>出来事の年表</legend>
-        <p class="hint" style="color:var(--mute);font-size:14px">デビュー・活動休止・アカウント削除など。日付は 2013 / 2013-04 / 2013-04-01 のどれでも入力できます。保存すると古い順に並びます。ボカロPページのプロフィールの上に表示されます。</p>
-        <div class="rows" id="events">${(d.events || []).map(eventRow).join('')}</div>
-        <div><button type="button" class="btn btn-sm" id="add-event">${icon('plus', 16)}出来事を追加</button></div>
       </fieldset>
       <div class="sticky-actions">
         <div class="left"><button type="submit" class="btn btn-primary">${icon('save')}保存</button></div>
@@ -1367,7 +1520,7 @@ function viewProducerForm(v, id, restore) {
       </div>
       ${p && songs.length ? '<p class="hint" id="del-note" style="color:var(--mute);font-size:14px;margin-top:-32px">曲が登録されているボカロPは削除できません。先に曲を削除するか、別のボカロPに付け替えてください。</p>' : ''}
     </form>
-    ${datalist('plink-list', [...preset('links'), ...D.producers.flatMap((x) => (x.data.links || []).map((l) => l.label))])}${datalist('event-list', preset('events'))}
+    ${datalist('plink-list', [...preset('links'), ...D.producers.flatMap((x) => (x.data.links || []).map((l) => l.label))])}${datalist('event-list', preset('events'))}${datalist('platform-list', [...preset('hosts', HOST_PRESETS), ...D.producers.flatMap((x) => x.data.platforms || [])])}${datalist('psong-list', songs.map((x) => x.data.title))}
     ${p ? `
     <section class="fs" style="margin-top:64px">
       <h2 class="title-l" style="border-bottom:1px solid var(--rule);padding-bottom:8px">このボカロPの曲（${songs.length}曲）</h2>
@@ -1431,7 +1584,41 @@ function viewProducerForm(v, id, restore) {
   // アイコン画像のドラッグ＆ドロップ
   attachDrop($('#icon-drop'), f.elements['icon-file'], () => { $('#icon-hint').innerHTML = '<b style="color:#ce0000">画像ファイルをドロップしてください。</b>'; });
   $('#add-event').addEventListener('click', () => { $('#events').insertAdjacentHTML('beforeend', eventRow()); markDirty(); $('#events > :last-child input').focus(); });
-  f.addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b && b.closest('#events')) { b.closest('.row-card').remove(); markDirty(); } });
+  $$('[data-add-kind]', f).forEach((b) => b.addEventListener('click', () => { $('#events').insertAdjacentHTML('beforeend', eventRow({ kind: b.dataset.addKind })); markDirty(); $('#events > :last-child input').focus(); }));
+  f.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remove-row]');
+    if (b && b.closest('#events')) { b.closest('.row-card').remove(); markDirty(); return; }
+    // 活動歴の並べ替え（上へ・下へ）
+    const mv = e.target.closest('[data-ev-move]');
+    if (mv) {
+      const row = mv.closest('.ev-row');
+      const to = mv.dataset.evMove === 'up' ? row.previousElementSibling : row.nextElementSibling?.nextElementSibling ?? null;
+      if (mv.dataset.evMove === 'up' && !to) return;
+      if (mv.dataset.evMove === 'down' && !row.nextElementSibling) return;
+      row.parentElement.insertBefore(row, to);
+      markDirty();
+      mv.focus();
+    }
+  });
+  // 活動歴の並べ替え（PCではつまみをドラッグ）
+  const evBox = $('#events');
+  let dragRow = null;
+  evBox.addEventListener('mousedown', (e) => { const g = e.target.closest('.ev-grip'); if (g) g.closest('.ev-row').draggable = true; });
+  evBox.addEventListener('dragstart', (e) => { dragRow = e.target.closest('.ev-row'); dragRow?.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+  evBox.addEventListener('dragover', (e) => {
+    if (!dragRow) return;
+    e.preventDefault();
+    const over = e.target.closest('.ev-row');
+    if (!over || over === dragRow) return;
+    const r = over.getBoundingClientRect();
+    evBox.insertBefore(dragRow, e.clientY < r.top + r.height / 2 ? over : over.nextElementSibling);
+  });
+  evBox.addEventListener('dragend', () => { if (dragRow) { dragRow.classList.remove('dragging'); dragRow.draggable = false; dragRow = null; markDirty(); } });
+  // 最初の1文を、入力に合わせて作り直す
+  const drawLead = () => { $('#lead-pv').textContent = producerLead({ activeFrom: f.elements.activeFrom.value, activeTo: f.elements.activeTo.value, activity: $('[name="activity"]:checked', f)?.value, platforms: multiValues(f, 'platforms') }); };
+  ['input', 'change', 'multichange'].forEach((t) => f.addEventListener(t, drawLead));
+  drawLead();
+  if (converted) markDirty();
   $('#add-link').addEventListener('click', () => { $('#links').insertAdjacentHTML('beforeend', linkRow()); markDirty(); $('#links > :last-child input').focus(); });
   $('#links').addEventListener('click', (e) => { const b = e.target.closest('[data-remove-row]'); if (b) { b.closest('[data-link]').remove(); markDirty(); } });
   $('#del')?.addEventListener('click', async () => {
@@ -1530,7 +1717,7 @@ function describeChange(c) {
   m = path.match(/src\/content\/producers\/([^/]+)\.md$/);
   if (m) return { kind, what: 'ボカロP', name: pById(m[1])?.data.name ?? m[1], path };
   if (/public\/images\//.test(path)) return { kind, what: '画像', name: path.split('/').pop(), path };
-  return { kind, what: 'ファイル', name: path.split('/').pop(), path };
+  return { kind, what: 'サイト・管理画面のファイル', name: path.replace(/^.*?((src|scripts|public)\/)/, '$1'), path };
 }
 function autoMessage(list) {
   const groups = {};
@@ -1575,11 +1762,11 @@ async function viewPublish(v) {
   const list = st.changes.map(describeChange);
   const nothing = !list.length && !st.ahead;
   v.innerHTML = `
-    <div class="page-head"><div><h1>公開</h1><p>${CLOUD ? '保存した内容は「下書き」として貯まっています。公開すると、下書きをまとめてサイトに反映します（数分かかります）。' : '変更を GitHub に送信すると、数分でサイトに反映されます。'}</p></div></div>
+    <div class="page-head"><div><h1>公開</h1><p>${CLOUD ? '保存した内容は「下書き」として貯まっています。公開すると、下書きをまとめてサイトに反映します（数分かかります）。' : '変更を GitHub に送信すると、数分でサイトに反映されます。'}</p></div><div class="actions"><a class="btn btn-sm" href="#update">${icon('upload', 16)}更新ファイルを取り込む</a></div></div>
     ${nothing ? '<p>公開していない変更はありません。</p>' : `
       <section class="fs" id="chg" style="gap:16px">
         <h2 class="title-l">公開される変更（${list.length}件）</h2>
-        ${['曲', 'ボカロP', '画像', 'ファイル'].map((g) => {
+        ${['曲', 'ボカロP', '画像', 'サイト・管理画面のファイル'].map((g) => {
           const items = list.filter((c) => c.what === g);
           return items.length ? `<h3 class="chg-group">${g}（${items.length}件）</h3><ul class="changes">${items.map((c) => `<li><span class="kind">${esc(c.kind)}</span><span class="chg-body"><b>${esc(c.name)}</b><br><span class="path">${esc(c.path)}</span><div class="chg-diff" hidden></div></span><button type="button" class="linkish" data-diff="${esc(c.path)}" aria-expanded="false">中身を見る</button></li>`).join('')}</ul>` : '';
         }).join('')}

@@ -260,3 +260,18 @@ table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
   .vdbp-list td.ck { grid-row: span 4; }
   .vdbp-list td:not(.ck) { grid-column: 2; }
 }
+
+/* ボカロPのプロフィール（欄ごとに分けた形） */
+.lead-pv { border-left: 0; background: var(--soft); border-radius: 8px; padding: 12px var(--s2); display: grid; gap: 4px; }
+.lead-pv p { font-size: 17px; font-weight: 700; }
+.ev-row .row-top { align-items: flex-start; }
+.ev-move { display: flex; flex-direction: column; align-items: center; gap: 0; margin-top: 24px; }
+.ev-grip { color: var(--mute); cursor: grab; display: none; padding: 4px; }
+@media (pointer: fine) { .ev-grip { display: block; } }
+.ev-row.dragging { opacity: 0.5; border-style: dashed; }
+.ev-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.choices.ss .choice span { font-weight: 400; text-align: left; }
+@media (max-width: 600px) {
+  .ev-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .ev-move { margin-top: 0; }
+}

@@ -12,7 +12,7 @@
 //   ACCESS_TEAM_DOMAIN  … （Cloudflare Access を使う場合）チーム名のドメイン（例: xxxx.cloudflareaccess.com）
 //   ACCESS_AUD          … （Cloudflare Access を使う場合）アプリケーションの「Audience（AUD）タグ」
 //   PUBLIC_AUDIO_BASE   … 音源の公開URL（R2 を使うとき）。R2 のバケットは AUDIO という名前でつなぐ
-import { createCore } from './public/core.mjs';
+import { createCore, updatePathOk } from './public/core.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const fail = (msg, status = 500) => Object.assign(new Error(msg), { status });
@@ -150,10 +150,14 @@ async function files(env) {
 }
 
 /** 変更をまとめて1つのコミットにして、下書きに保存する */
-async function commit(env, changes, message) {
+async function commit(env, changes, message, { update = false } = {}) {
   const c = cfg(env);
   if (!Array.isArray(changes) || !changes.length) return { status: 200 };
-  for (const ch of changes) if (typeof ch.path !== 'string' || ch.path.includes('..') || !/^(src\/content|public\/images)\//.test(ch.path)) throw fail('保存できないファイルが含まれています', 400);
+  // ふだんの保存は曲・ボカロP・画像だけ。更新ファイルの取り込みは、データ以外のファイルを書き換えられる
+  for (const ch of changes) {
+    const ok = update ? updatePathOk(ch.path) : typeof ch.path === 'string' && !ch.path.includes('..') && /^(src\/content|public\/images)\//.test(ch.path);
+    if (!ok) throw fail(`保存できないファイルが含まれています（${String(ch.path).slice(0, 80)}）`, 400);
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     const head = await refSha(env, c.draft);
     const hc = await ghJson(env, 'GET', `/repos/${c.repo}/git/commits/${head}`);
@@ -164,7 +168,7 @@ async function commit(env, changes, message) {
       else if (typeof ch.text === 'string') tree.push({ path, mode: '100644', type: 'blob', content: ch.text });
       else if (ch.base64) {
         const b = await ghJson(env, 'POST', `/repos/${c.repo}/git/blobs`, { content: ch.base64, encoding: 'base64' });
-        if (b.status !== 201) throw fail('画像を保存できませんでした', 502);
+        if (b.status !== 201) throw fail(update ? `ファイルを保存できませんでした（${ch.path}）` : '画像を保存できませんでした', 502);
         tree.push({ path, mode: '100644', type: 'blob', sha: b.data.sha });
       } else if (ch.sha) tree.push({ path, mode: '100644', type: 'blob', sha: ch.sha });
     }
@@ -281,6 +285,25 @@ export default {
       if (req.method === 'POST' && path === '/api/publish') {
         const b = await req.json();
         return json(await publish(env, b.message));
+      }
+      // 更新ファイルの取り込み：下書きにある今のファイルの指紋（git の sha）を返す
+      if (req.method === 'POST' && path === '/api/update/check') {
+        const b = await req.json();
+        const c = cfg(env);
+        await syncDraft(env);
+        const t = await ghJson(env, 'GET', `/repos/${c.repo}/git/trees/${encodeURIComponent(c.draft)}?recursive=1`);
+        if (t.status !== 200) return json({ errors: ['今のファイルの一覧を読めませんでした'] }, 502);
+        const have = new Map((t.data.tree || []).filter((x) => x.type === 'blob' && x.path.startsWith(c.base)).map((x) => [x.path.slice(c.base.length), x.sha]));
+        const shas = {};
+        for (const p of Array.isArray(b.paths) ? b.paths : []) if (updatePathOk(p)) shas[p] = have.get(p) ?? null;
+        return json({ shas });
+      }
+      // 更新ファイルの取り込み：下書きに入れる
+      if (req.method === 'POST' && path === '/api/update/apply') {
+        const b = await req.json();
+        const files = Array.isArray(b.files) ? b.files : [];
+        await commit(env, files.map((x) => ({ path: x.path, base64: x.base64 })), String(b.message || `更新ファイルを取り込み（${files.length}件）`), { update: true });
+        return json({ count: files.length, admin: files.some((x) => String(x.path).startsWith('scripts/admin/')) });
       }
       if (req.method === 'POST' && path === '/api/upload/audio') {
         if (!env.AUDIO || !env.PUBLIC_AUDIO_BASE) return json({ errors: ['R2 が設定されていません（AUDIO のバケットと PUBLIC_AUDIO_BASE）'] }, 400);

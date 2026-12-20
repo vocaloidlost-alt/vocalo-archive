@@ -5,7 +5,7 @@ import SongTable from '../../components/SongTable.astro';
 import DigSummary from '../../components/DigSummary.astro';
 import Links from '../../components/Links.astro';
 import ActivityLabel from '../../components/ActivityLabel.astro';
-import { loadAll, songsOf, activeSpan, type Producer, type SongRow } from '../../lib/data';
+import { loadAll, songsOf, activeSpan, producerLead, jpDate, eventText, type Producer, type SongRow } from '../../lib/data';
 
 export async function getStaticPaths() {
   const { producers, songs } = await loadAll();
@@ -16,6 +16,9 @@ interface Props { p: Producer; rows: SongRow[] }
 const { p, rows } = Astro.props;
 const { Content } = await render(p);
 const span = activeSpan(p, rows);
+// 欄ごとに分けたプロフィール（管理画面で保存し直したボカロP）。それ以外は本文をそのまま表示する
+const structured = p.data.profile === 2;
+const hasBody = Boolean(p.body?.trim());
 ---
 <Base title={p.data.name} description={`${p.data.name}の削除された楽曲の記録`} current="p" crumbs={[{ label: 'ボカロP一覧', href: '/p/' }, { label: p.data.name }]}>
   <article data-pagefind-body>
@@ -46,18 +49,31 @@ const span = activeSpan(p, rows);
         </div>
       </section>
 
-      {p.data.events.length > 0 && (
-        <section class="section">
-          <h2 class="title-l">出来事</h2>
-          <ol class="events">
-            {p.data.events.map((x) => <li><span class="mono ed">{x.date}</span><span class="dot" aria-hidden="true"></span><span>{x.text}</span></li>)}
-          </ol>
-        </section>
-      )}
-
       <section class="section">
         <h2 class="title-l">プロフィール</h2>
-        <div class="prose prof"><Content /></div>
+        {structured ? (
+          <div class="prose prof">
+            <p>{producerLead(p.data)}</p>
+            {p.data.events.length > 0 && (
+              <>
+                <p class="ph">活動歴</p>
+                <ul>{p.data.events.map((x) => <li>{x.date ? `${jpDate(x.date)}：` : ''}{eventText(x)}</li>)}</ul>
+              </>
+            )}
+            {(p.data.songStatus.length > 0 || p.data.songStatusNote) && (
+              <>
+                <p class="ph">楽曲状況</p>
+                <ul>{p.data.songStatus.map((t) => <li>{t}</li>)}{p.data.songStatusNote && <li>{p.data.songStatusNote}</li>}</ul>
+              </>
+            )}
+            {hasBody && (<><p class="ph">補足</p><Content /></>)}
+          </div>
+        ) : (
+          <div class="prose prof">
+            <Content />
+            {p.data.events.length > 0 && (<><p class="ph">活動歴</p><ul>{p.data.events.map((x) => <li>{x.date ? `${jpDate(x.date)}：` : ''}{eventText(x)}</li>)}</ul></>)}
+          </div>
+        )}
         <Links links={p.data.links} />
       </section>
     </div>
@@ -86,6 +102,9 @@ const span = activeSpan(p, rows);
   .prof :global(ul) { margin: var(--s1) 0 0; padding-left: var(--s3); }
   .prof :global(p + p), .prof :global(p + ul), .prof :global(ul + p) { margin-top: var(--s2); }
   .table-wrap { margin-top: var(--s3); }
+  /* 欄ごとに分けたプロフィールの見出し（本文の **見出し** と同じ見た目） */
+  .prof .ph { font-weight: 700; font-size: 20px; margin-top: var(--s4); }
+  .prof ul li + li { margin-top: 4px; }
   .events { list-style: none; margin: var(--s3) 0 0; padding: 0; max-width: 48em; }
   .events li { position: relative; display: grid; grid-template-columns: 7.5em 24px minmax(0, 1fr); gap: var(--s1); padding-bottom: var(--s2); }
   .events .ed { color: var(--mute); }

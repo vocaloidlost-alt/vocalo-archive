@@ -12,3 +12,5 @@ export const SOURCE_PRESETS = ['週刊VOCALOIDランキング #', '日刊VOCALOI
 export const LINK_LABEL_PRESETS = ['ニコニコ動画', 'YouTube', 'X（旧Twitter）', 'piapro', 'SoundCloud', 'bilibili', 'ブログ', '公式サイト', 'VocaDB', '初音ミクwiki', 'ニコニコ大百科', 'ピクシブ百科事典', 'Wikipedia', 'BOOTH', 'Bandcamp', 'lit.link'];
 // 出来事の年表の定型文（〇〇 の部分は書き換える）
 export const EVENT_PRESETS = ['デビュー', '活動休止を告知', '活動を再開', '引退を告知', '名義を〇〇に変更', '最後の投稿', '全曲を削除', 'ニコニコ動画のアカウントが削除される', 'YouTubeのチャンネルが削除される', 'Xのアカウントが凍結される', 'Xのアカウントが削除される', 'piapro のアカウントが削除される'];
+// ボカロPのプロフィールの「楽曲状況」の定型文（複数選べる）
+export const SONG_STATUS_PRESETS = ['投稿した楽曲はすべて削除・非公開になっている', 'ほとんどの楽曲が削除・非公開になっている', '一部の楽曲が削除・非公開になっている', '削除・非公開になった楽曲の一部は再投稿されている', '楽曲はアルバム・配信で聴くことができる'];
