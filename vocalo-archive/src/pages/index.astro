@@ -48,6 +48,7 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
         <ul class="recent">
           {recent.map(({ song, producers: ps }) => (
             <li>
+              {song.data.image ? <img class="th" src={song.data.image} alt="" loading="lazy" width="640" height="360" /> : <span class="th empty" aria-hidden="true"></span>}
               <span class="label mono">{fmtDate(pub({ song, producers: ps }), '')} 公開</span>
               <a class="t" href={`/songs/${song.id}/`}>{song.data.title}</a>
               <span class="p">{ps.map((p) => p.data.name).join('、')}</span>
@@ -63,9 +64,15 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
         <h2 class="title-l">ボカロP一覧</h2>
         <a href="/p/" class="more">すべて見る<Icon name="arrow-right" size={20} /></a>
       </div>
-      <ul class="plist">
+      <ul class="pgrid">
         {producers.map((p) => (
-          <li><a href={`/p/${p.id}/`}>{p.data.name}</a><span class="label">{songsOf(songs, p.id).length}曲</span></li>
+          <li>
+            <a href={`/p/${p.id}/`}>
+              {p.data.icon ? <img class="av" src={p.data.icon} alt="" loading="lazy" width="200" height="200" /> : <span class="av" aria-hidden="true"></span>}
+              <b>{p.data.name}</b>
+            </a>
+            <span class="label">{songsOf(songs, p.id).length}曲・{p.data.activity}</span>
+          </li>
         ))}
       </ul>
     </section>
@@ -122,8 +129,19 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
   .recent .label { font-weight: 400; }
   .recent .t { font-size: 24px; font-weight: 700; line-height: 1.5; }
   .recent .p { font-size: 16px; margin-bottom: var(--s1); }
-  .plist { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
-  .plist li { display: flex; align-items: baseline; gap: var(--s1); }
-  .plist a { font-size: 20px; font-weight: 700; }
-  .plist .label { font-weight: 400; }
+  .recent .th { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; background: var(--soft); margin-bottom: var(--s1); }
+  .recent .th.empty { border-style: dashed; }
+  /* ボカロPはアイコンを大きく並べる */
+  .pgrid { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s4) var(--s3); }
+  .pgrid li { display: grid; gap: 4px; align-content: start; }
+  .pgrid a { display: grid; gap: 6px; color: var(--ink); text-decoration: none; }
+  .pgrid a:hover b { text-decoration: underline; text-decoration-thickness: 3px; }
+  .pgrid .av { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--ink); background: var(--soft); }
+  .pgrid b { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+  .pgrid .label { font-weight: 400; }
+  @media (max-width: 720px) {
+    .recent { grid-template-columns: minmax(0, 1fr); }
+    .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
+    .pgrid b { font-size: 16px; }
+  }
 </style>

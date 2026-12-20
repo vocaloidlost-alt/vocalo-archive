@@ -20,7 +20,6 @@ const vocalOpts = uniq(rows.flatMap((r) => r.song.data.vocals)).sort((a, b) => a
 const yearOpts = uniq(rows.map((r) => (r.song.data.posted ? year(r.song.data.posted) : '')).filter(Boolean)).sort();
 const tagOpts = uniq(rows.flatMap((r) => r.song.data.tags)).sort((a, b) => a.localeCompare(b, 'ja'));
 const countOf = (st: string) => rows.filter((r) => r.song.data.status === st).length;
-const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
 ---
 <div class="song-table" data-song-table>
   <div class="controls">
@@ -60,46 +59,35 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
     <p class="label" aria-live="polite"><span data-count>{rows.length}</span>曲</p>
   </div>
 
-  <table>
-    <thead>
-      <tr>
-        {showNo && <th scope="col">No.</th>}
-        <th scope="col">曲名</th>
-        {showProducer && <th scope="col">ボカロP</th>}
-        <th scope="col">音源</th>
-        <th scope="col">投稿日</th>
-        <th scope="col">発掘状況</th>
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map(({ song, producers }, i) => {
-        const d = song.data;
-        return (
-          <tr
-            data-i={i}
-            data-id={song.id}
-            data-href={d.page ? `/songs/${song.id}/` : undefined}
-            data-status={d.status}
-            data-p={producers.map((p) => p.id).join(' ')}
-            data-v={JSON.stringify(d.vocals)}
-            data-y={d.posted ? year(d.posted) : ''}
-            data-t={JSON.stringify(d.tags)}
-            data-q={`${d.title} ${d.reading ?? ''} ${d.romaji ?? ''} ${d.altTitles.join(' ')}`.toLowerCase()}
-            data-posted={d.posted ?? ''}
-            data-published={d.page ? (d.publishedAt ?? d.addedAt ?? '') : ''}
-          >
-            {showNo && <td class="no mono">{d.no ?? <span class="dash" aria-label="番号なし">—</span>}</td>}
-            <td class="t">{d.page ? <a href={`/songs/${song.id}/`}>{d.title}</a> : d.title}</td>
-            {showProducer && <td class="pc">{producers.map((p, j) => <>{j > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</td>}
-            <td class:list={['v', { none: !d.vocals.length }]}>{d.vocals.length ? d.vocals.join('、') : <span class="dash" aria-label="不明">—</span>}</td>
-            <td class:list={['d mono', { none: !d.posted }]}><span class="m">投稿 </span>{d.posted ? fmtDate(d.posted) : <span class="dash" aria-label="不明">—</span>}</td>
-            <td class="st"><Status status={d.status} /></td>
-          </tr>
-        );
-      })}
-      <tr class="empty" hidden data-empty><td colspan={cols}>該当する曲はありません</td></tr>
-    </tbody>
-  </table>
+  <ul class="cards">
+    {rows.map(({ song, producers }, i) => {
+      const d = song.data;
+      return (
+        <li
+          data-row
+          data-i={i}
+          data-id={song.id}
+          data-href={d.page ? `/songs/${song.id}/` : undefined}
+          data-status={d.status}
+          data-p={producers.map((p) => p.id).join(' ')}
+          data-v={JSON.stringify(d.vocals)}
+          data-y={d.posted ? year(d.posted) : ''}
+          data-t={JSON.stringify(d.tags)}
+          data-q={`${d.title} ${d.reading ?? ''} ${d.romaji ?? ''} ${d.altTitles.join(' ')}`.toLowerCase()}
+          data-posted={d.posted ?? ''}
+          data-published={d.page ? (d.publishedAt ?? d.addedAt ?? '') : ''}
+        >
+          {d.image ? <img class="th" src={d.image} alt="" loading="lazy" width="320" height="180" /> : <span class="th empty" aria-hidden="true"></span>}
+          <span class="t">{d.page ? <a href={`/songs/${song.id}/`}>{d.title}</a> : d.title}</span>
+          {showProducer && <span class="pc">{producers.map((p, j) => <>{j > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</span>}
+          <span class="meta mono">{showNo && d.no && <>No.{d.no}・</>}{d.posted ? fmtDate(d.posted) : '投稿日不明'}</span>
+          {d.vocals.length > 0 && <span class="meta">{d.vocals.join('、')}</span>}
+          <span class="st"><Status status={d.status} /></span>
+        </li>
+      );
+    })}
+  </ul>
+  <p class="empty" hidden data-empty>該当する曲はありません</p>
   {full && <nav class="pager" aria-label="ページ送り" data-pager hidden></nav>}
   {rows.some((r) => !r.song.data.page) && <p class="note">曲名にリンクのない曲は、まだ個別ページを作っていない曲です。</p>}
 </div>
@@ -112,44 +100,40 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
   .filters .btn:hover { border-color: var(--ink); }
   .filters .btn[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
   .selects { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s2) var(--s3); }
-  table { width: 100%; border-collapse: collapse; margin-top: var(--s3); }
-  /* 見出し行はスクロールしても上に残す */
-  th { text-align: left; font-size: 14px; font-weight: 700; color: var(--mute); padding: var(--s1) var(--s2) var(--s1) 0; border-bottom: 2px solid var(--ink); position: sticky; top: 0; z-index: 2; background: var(--bg); }
-  /* ページのある曲は、行のどこを押しても開く */
-  tr[data-href] { cursor: pointer; }
-  tr[data-href]:hover td { background: #fff; }
+  /* 曲はカードで並べる（サムネイルが上） */
+  .cards { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s4) var(--s3); }
+  .cards li { display: grid; gap: 6px; align-content: start; }
+  .cards li[hidden] { display: none; }
+  .th { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; background: var(--soft); margin-bottom: 2px; }
+  .th.empty { border-style: dashed; }
+  .t { font-size: 18px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+  .pc { font-size: 15px; }
+  .meta { font-size: 14px; color: var(--mute); }
+  /* ページのある曲は、カードのどこを押しても開く */
+  li[data-href] { cursor: pointer; }
+  li[data-href]:hover .th { border-color: var(--ink); }
+  li[data-href]:hover .t a { text-decoration: underline; text-decoration-thickness: 3px; }
   .fav { color: #b07800; margin-left: var(--s1); vertical-align: -3px; }
   .pager { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; margin-top: var(--s3); }
   .pager[hidden] { display: none; }
   .pager .btn { min-width: 48px; justify-content: center; }
   .pager .gap { color: var(--mute); padding: 0 4px; }
   .pager .range { font-size: 14px; color: var(--mute); margin-left: var(--s1); }
-  td { padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; font-size: 16px; }
-  th:last-child, td:last-child { padding-right: 0; }
-  td.no { color: var(--mute); width: 4em; }
-  td.t { font-size: 20px; font-weight: 700; line-height: 1.5; }
-  td.d { white-space: nowrap; }
-  .dash { color: #767676; }
-  .m { display: none; }
   .note { margin-top: var(--s2); font-size: 14px; color: var(--mute); }
-  .empty td { color: var(--mute); }
-  tr[hidden] { display: none !important; }
+  .empty { margin-top: var(--s3); color: var(--mute); }
+  .empty[hidden] { display: none; }
   @media (max-width: 720px) {
-    thead { display: none; }
-    tr[data-href]:hover td { background: none; }
-    tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
-    td { border: 0; padding: 0; grid-column: 2; font-size: 14px; }
-    td.no { grid-column: 1; grid-row: span 5; }
-    td.t { font-size: 20px; }
-    td.none { display: none; }
-    .m { display: inline; font-family: 'Noto Sans JP', sans-serif; color: var(--mute); }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
+    .t { font-size: 15px; }
+    .pc { font-size: 14px; }
+    .meta { font-size: 13px; }
   }
 </style>
 
 <script>
   for (const root of document.querySelectorAll<HTMLElement>('[data-song-table]')) {
-    const tbody = root.querySelector('tbody')!;
-    const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr:not([data-empty])')];
+    const tbody = root.querySelector<HTMLElement>('.cards')!;
+    const rows = [...root.querySelectorAll<HTMLElement>('[data-row]')];
     const empty = root.querySelector<HTMLElement>('[data-empty]')!;
     const count = root.querySelector('[data-count]')!;
     const statusBtns = [...root.querySelectorAll<HTMLButtonElement>('button[data-status]')];
@@ -170,7 +154,7 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
     const PER = 50;
     const pager = root.querySelector<HTMLElement>('[data-pager]');
     let page = Math.max(1, Number(params.get('page')) || 1);
-    const okRow = (r: HTMLTableRowElement) => {
+    const okRow = (r: HTMLElement) => {
       const d = r.dataset;
       const q = get('q').trim().toLowerCase();
       const p = get('p'), v = get('v'), y = get('y'), t = get('t');
@@ -192,7 +176,7 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
     };
     const apply = (reset = false) => {
       if (reset) page = 1;
-      const domRows = [...tbody.querySelectorAll<HTMLTableRowElement>('tr:not([data-empty])')];
+      const domRows = [...tbody.querySelectorAll<HTMLElement>('[data-row]')];
       const matched = domRows.filter(okRow);
       const pages = pager ? Math.max(1, Math.ceil(matched.length / PER)) : 1;
       if (page > pages) page = pages;
@@ -219,7 +203,7 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
         if (!x || !y) return x ? -1 : y ? 1 : 0; // 不明なものは常に後ろ
         return dir === 'asc' ? x.localeCompare(y) : y.localeCompare(x);
       });
-      sorted.forEach((r) => tbody.insertBefore(r, empty));
+      sorted.forEach((r) => tbody.append(r));
     };
 
     statusBtns.forEach((b) => b.addEventListener('click', () => { status = b.dataset.status ?? ''; apply(true); }));
@@ -238,12 +222,12 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
       if (opt) { sortSel.value = opt.value; sort(); }
     }
 
-    // ページのある曲は、行のどこを押しても開く（リンクやボタンを押したときはそちらを優先）
+    // ページのある曲は、カードのどこを押しても開く（リンクやボタンを押したときはそちらを優先）
     tbody.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (el.closest('a, button, input, select, label')) return;
       if (getSelection()?.toString()) return;
-      const tr = el.closest<HTMLTableRowElement>('tr[data-href]');
+      const tr = el.closest<HTMLElement>('[data-row][data-href]');
       if (tr) location.href = tr.dataset.href!;
     });
 
@@ -251,7 +235,7 @@ const cols = 4 + (showProducer ? 1 : 0) + (showNo ? 1 : 0);
     try {
       const favs: { id: string }[] = JSON.parse(localStorage.getItem('favs') || '[]');
       const ids = new Set(favs.map((f) => f.id));
-      for (const r of rows) if (ids.has(r.dataset.id!)) r.querySelector('td.t')?.insertAdjacentHTML('beforeend', '<svg class="icon fav" width="18" height="18" style="width:18px;height:18px" viewBox="0 0 24 24" role="img" aria-label="お気に入り"><path fill="currentColor" d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>');
+      for (const r of rows) if (ids.has(r.dataset.id!)) r.querySelector('.t')?.insertAdjacentHTML('beforeend', '<svg class="icon fav" width="18" height="18" style="width:18px;height:18px" viewBox="0 0 24 24" role="img" aria-label="お気に入り"><path fill="currentColor" d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>');
     } catch {}
     apply();
   }

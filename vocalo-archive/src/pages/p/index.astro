@@ -22,7 +22,10 @@ const countOf = (a: string) => producers.filter((p) => p.data.activity === a).le
       <ul class="plist">
         {list.map(({ p, n, span }) => (
           <li data-activity={p.data.activity}>
-            <a href={`/p/${p.id}/`}>{p.data.name}</a>
+            <a href={`/p/${p.id}/`}>
+              {p.data.icon ? <img class="av" src={p.data.icon} alt="" loading="lazy" width="200" height="200" /> : <span class="av" aria-hidden="true"></span>}
+              <b>{p.data.name}</b>
+            </a>
             <span class="label">{p.data.reading}</span>
             <span class="meta"><span class="mono">{span}</span><ActivityLabel activity={p.data.activity} size={16} /></span>
             <span class="label">削除された楽曲 {n}曲</span>
@@ -37,10 +40,19 @@ const countOf = (a: string) => producers.filter((p) => p.data.activity === a).le
   .hero { padding-top: var(--s8); }
   .lead { margin-top: var(--s1); color: var(--mute); }
   .filters { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s3); }
-  .plist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: var(--s4); }
-  .plist li { display: grid; border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); }
+  /* アイコンを大きく並べる */
+  .plist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s4) var(--s3); }
+  .plist li { display: grid; align-content: start; }
   .plist li[hidden] { display: none; }
-  .plist a { font-size: 24px; font-weight: 700; line-height: 1.5; }
+  .plist a { display: grid; gap: var(--s1); color: var(--ink); text-decoration: none; }
+  .plist a:hover b { text-decoration: underline; text-decoration-thickness: 3px; }
+  .plist .av { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--ink); background: var(--soft); }
+  .plist b { font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+  @media (max-width: 720px) {
+    .plist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
+    .plist b { font-size: 17px; }
+    .meta { gap: 4px var(--s1); }
+  }
   .plist .label { font-weight: 400; }
   .meta { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; font-size: 14px; margin-top: var(--s1); }
 </style>
