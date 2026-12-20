@@ -406,7 +406,11 @@ const STATUS_COLORS = { 未発掘: '#ffffff', 一部発掘: '#ffd43d', 映像発
 const digLabel = (s) => `<span class="dig"><i style="background:${STATUS_COLORS[s] || '#fff'}"></i>${esc(s)}</span>`;
 const pageLabel = (s) => (s.data.page ? `<span class="chip">公開</span>` : `<span class="chip muted">ページなし</span>`);
 const cmpStr = (a, b) => (a && b ? String(a).localeCompare(String(b)) : a ? -1 : b ? 1 : 0);
-const songOrder = (a, b) => cmpStr(a.data.no, b.data.no) || cmpStr(a.data.posted, b.data.posted) || cmpStr(a.data.addedAt, b.data.addedAt) || a.id.localeCompare(b.id);
+// 並び順：ページのある曲は番号順。番号のない曲はその後ろに、最初に追加した順（記録した日 → 追加した順）
+const draftNo = (id) => Number(id.match(/-draft-(\d+)$/)?.[1] ?? Infinity);
+const songOrder = (a, b) => (a.data.no || b.data.no
+  ? cmpStr(a.data.no, b.data.no) || a.id.localeCompare(b.id)
+  : cmpStr(a.data.addedAt, b.data.addedAt) || draftNo(a.id) - draftNo(b.id) || a.id.localeCompare(b.id));
 
 // ---------- 曲の一覧 ----------
 const LIST_KEY = 'admin-songs-ui';
