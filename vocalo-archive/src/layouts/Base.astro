@@ -25,6 +25,8 @@ const path = Astro.url.pathname;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" id="vp" content="width=device-width, initial-scale=1" />
+    <!-- iPhone が日付や数字を電話番号と見なしてリンクにしないようにする -->
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
     <script is:inline>
       // 「PC版の表示」を選んでいたら、スマホでも PC と同じ幅（1280px）で表示する
       try { if (localStorage.getItem('view') === 'pc') { document.getElementById('vp').setAttribute('content', 'width=1280'); document.documentElement.dataset.view = 'pc'; } } catch {}
