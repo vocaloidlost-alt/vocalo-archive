@@ -756,6 +756,7 @@ function viewSongForm(v, id, presetP, restore) {
         <div class="grid2">
           ${field('投稿日', text('posted', d.posted, 'class="mono-in" placeholder="2011-04-02"'), { hint: '分からなければ空欄。2011-04 や 2011 でも可。' })}
           ${field('削除日', text('deleted', d.deleted, 'class="mono-in" placeholder="2016-09-30"'), { hint: '分かる場合だけ。' })}
+          ${field('動画時間', text('duration', d.duration, 'class="mono-in" placeholder="4:05" style="max-width:160px"'), { hint: '4:05 や 1:02:30 の形。分からなければ空欄。' })}
         </div>
       </fieldset>
 
@@ -958,7 +959,9 @@ function viewSongForm(v, id, presetP, restore) {
       ['altTitles', '曲名の別表記', (v.altTitles || []).join('、'), multiValues(f, 'altTitles').join('、')],
       ['credits', 'クレジット', (v.credits || []).map((c) => `${c.role}：${c.name}`).join('／'), $$('[data-credit]', f).map((r) => `${$('[name="c-role"]', r).value}：${$('[name="c-name"]', r).value}`).join('／')],
       ['posted', '投稿日', v.posted, cur('posted')],
+      ['duration', '動画時間', v.duration, cur('duration')],
       ['posts', '投稿先', v.posts.map((p) => `${p.host} ${p.id}（${p.state}）`).join('／'), curPosts()],
+      ['lyrics', '歌詞（日本語）', v.lyrics ? `${v.lyrics.split('\n')[0]}…（${v.lyrics.split('\n').length}行）` : '', cur('lyrics') ? `入力済み（${cur('lyrics').split('\n').length}行）` : ''],
       ['tag-original', 'タグ', v.songType === 'Original' && !$$('[name="tag"]:checked', f).some((i) => i.value === 'オリジナル曲') ? 'オリジナル曲' : '', ''],
       ['related', `関連する曲（${relType}）`, v.original ? `${v.original.title || `VocaDB ${v.original.vocadb}`}${v.original.author ? `（${v.original.author}）` : ''}${relSong ? ' ※このWikiの曲とつなぐ' : ''}` : '', ''],
     ].filter(([, , val]) => val);
@@ -983,7 +986,7 @@ function viewSongForm(v, id, presetP, restore) {
   function applyVocadb(pIds, relType, relSong) {
     const v = vdb;
     const on = (k) => $(`.vdb-ck[data-k="${k}"]`)?.checked;
-    for (const k of ['title', 'romaji', 'posted']) if (on(k)) f.elements[k].value = v[k];
+    for (const k of ['title', 'romaji', 'posted', 'duration', 'lyrics']) if (on(k)) f.elements[k].value = v[k];
     if (on('title')) songYomi.refresh();
     if (on('posts')) { $('#posts').innerHTML = v.posts.map(postRow).join(''); }
     if (on('tag-original')) { const t = $('[name="tag"][value="オリジナル曲"]', f); if (t) t.checked = true; }
@@ -1117,7 +1120,7 @@ function collectSong(f) {
     producers: $$('[name="producer"]:checked', f).map((i) => i.value),
     vocals: multiValues(f, 'vocals'),
     posts: $$('[data-post]', f).map((r) => ({ host: $('[name="post-host"]', r).value, id: $('[name="post-id"]', r).value, url: $('[name="post-url"]', r).value, state: $('[name="post-state"]', r).value })),
-    posted: val('posted'), deleted: val('deleted'),
+    posted: val('posted'), deleted: val('deleted'), duration: val('duration'),
     status: $('[name="status"]:checked', f)?.value ?? '',
     sources: pairs('src'), videos: pairs('vid'), links: pairs('slink'),
     altTitles: multiValues(f, 'altTitles'),
@@ -1200,6 +1203,7 @@ function previewHtml(d) {
   ${d.image ? `<img class="thumb" src="${esc(d.image)}" alt="" style="aspect-ratio:${d.imageRatio === '4:3' ? '4 / 3' : '16 / 9'}">` : ''}
   <div class="dates"><div><div class="label">投稿日</div><div class="big-num">${esc(fmtDate(d.posted))}</div></div>
   ${d.deleted ? `<div><div class="label">削除日</div><div class="big-num">${esc(fmtDate(d.deleted))}</div></div>` : ''}
+  ${d.duration ? `<div><div class="label">動画時間</div><div class="big-num">${esc(d.duration)}</div></div>` : ''}
   <div><div class="label">発掘状況</div>${d.status ? digLabel(d.status) : '（未選択）'}</div></div>
   <dl><div><dt>投稿先</dt><dd>${(d.posts || []).filter((p) => p.host).length ? (d.posts || []).filter((p) => p.host).map((p) => `<div><span style="${p.state === '削除済み' ? 'text-decoration:line-through;color:#767676' : ''}">${esc(p.host)}</span> ${p.id ? `<span class="mono">${esc(p.id)}</span>` : ''} <span class="label">${esc(p.state)}</span></div>`).join('') : '不明'}</dd></div>
   ${src.length ? `<div><dt>発掘元</dt><dd><ul class="plain">${src.map((s) => `<li>${s.url ? `<a href="#">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul></dd></div>` : ''}
@@ -1752,7 +1756,7 @@ function autoMessage(list) {
 
 const FIELD_LABELS = {
   title: '曲名', page: 'ページ', no: '番号', reading: '読み', romaji: 'ローマ字表記', altTitles: '曲名の別表記', producers: 'ボカロP', vocals: '使用音源',
-  posted: '投稿日', deleted: '削除日', status: '発掘状況', posts: '投稿先', sources: '発掘元', videos: '映像', links: 'リンク', credits: 'クレジット', albums: '収録',
+  posted: '投稿日', deleted: '削除日', duration: '動画時間', status: '発掘状況', posts: '投稿先', sources: '発掘元', videos: '映像', links: 'リンク', credits: 'クレジット', albums: '収録',
   vocadb: 'VocaDB', tags: 'タグ', related: '関連する曲', audio: '音源', image: 'サムネイル画像', imageRatio: 'サムネイルの比率', lyrics: '歌詞', addedAt: '記録した日',
   publishedAt: 'ページを公開した日', name: '名前', aliases: '別名', activeFrom: '活動開始', activeTo: '活動終了', activity: '活動状況', icon: 'アイコン', events: '出来事の年表',
 };

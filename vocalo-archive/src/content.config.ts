@@ -107,6 +107,8 @@ const songs = defineCollection({
     // サムネイルの比率
     imageRatio: z.enum(['16:9', '4:3']).default('16:9'),
     lyrics: z.string().optional(),
+    // 動画時間（例: "4:05"、"1:02:30"）
+    duration: z.string().optional(),
     // このサイトに記録した日 / 個別ページを公開した日
     addedAt: optDate,
     publishedAt: optDate,
