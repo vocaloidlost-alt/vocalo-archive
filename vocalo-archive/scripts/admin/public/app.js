@@ -143,13 +143,22 @@ function applyView() {
 }
 applyView();
 addEventListener('orientationchange', () => setTimeout(applyView, 200));
-// 入力欄を押したときに iPhone が自動で拡大しないよう、押した瞬間の倍率のまま止める。入力が終わったら止めるのをやめる
+// 入力欄を押したときに iPhone が勝手に拡大・縮小しないようにする
+// ・スマホ表示：入力欄の文字を 16px にしてあるので、iPhone は自動で拡大しない。画面の倍率には触らない（触ると縮小されてしまう）
+// ・PC表示：画面を縮めて表示しているので、押した瞬間の倍率のまま止める。入力が終わったら、そのときの倍率のまま止めるのをやめる
+// 今の倍率は「画面の幅 ÷ 見えている幅」で測る（iPhone の screen.width は横向きでも縦向きの幅のまま）
+function currentScale() {
+  const w = innerWidth > innerHeight && screen.width < screen.height ? screen.height : screen.width;
+  const vw = window.visualViewport?.width || innerWidth;
+  return Math.round((w / vw) * 1000) / 1000;
+}
 let zoomLocked = false;
 function lockZoom() {
+  if (!isPcView()) return;
   const m = document.querySelector('meta[name=viewport]');
   if (!m) return;
-  const now = Math.round(baseScale() * (window.visualViewport?.scale || 1) * 1000) / 1000;
-  m.content = `${baseViewport()}, maximum-scale=${now}`;
+  const now = currentScale();
+  m.content = `width=1280, initial-scale=${now}, maximum-scale=${now}`;
   zoomLocked = true;
 }
 document.addEventListener('touchstart', (e) => { if (e.target.closest?.('input, textarea, select, [contenteditable]')) lockZoom(); }, { passive: true, capture: true });
@@ -158,7 +167,8 @@ document.addEventListener('focusout', () => {
   setTimeout(() => {
     if (document.activeElement?.matches?.('input, textarea, select')) return;
     zoomLocked = false;
-    applyView();
+    const m = document.querySelector('meta[name=viewport]');
+    if (m && isPcView()) m.content = `width=1280, initial-scale=${currentScale()}`;
   }, 300);
 });
 
@@ -658,11 +668,17 @@ function parseProfile(body) {
 const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週刊VOCALOIDランキング #123（3:45〜）']);
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
-/** そのボカロPで使われている番号と、次の番号の候補 */
+/** そのボカロPで使われている番号と、番号の候補
+ * 候補は「そのボカロPの曲を、ボカロPページと同じ順（番号順 → 番号のない曲は追加した順）に並べたとき、この曲が何番目か」。
+ * まだ保存していない新しい曲は最後に足したものとして数える。その番号がほかの曲で使われていたら、空いている次の番号にする */
 function usedNumbers(pid, selfId) {
-  const used = D.songs.filter((s) => s.id !== selfId && s.data.page && s.data.producers?.[0] === pid && s.data.no).map((s) => s.data.no).sort();
-  const max = used.length ? Math.max(...used.map(Number)) : 0;
-  return { used, next: String(max + 1).padStart(3, '0') };
+  const mine = D.songs.filter((s) => s.data.producers?.[0] === pid);
+  const used = mine.filter((s) => s.id !== selfId && s.data.page && s.data.no).map((s) => s.data.no).sort();
+  const order = [...mine].sort(songOrder);
+  const at = selfId ? order.findIndex((s) => s.id === selfId) : -1;
+  let n = at >= 0 ? at + 1 : order.length + 1;
+  while (used.includes(String(n).padStart(3, '0')) && n < 999) n++;
+  return { used, next: String(n).padStart(3, '0'), pos: at >= 0 ? at + 1 : order.length + 1 };
 }
 
 function viewSongForm(v, id, presetP, restore) {
@@ -836,12 +852,12 @@ function viewSongForm(v, id, presetP, restore) {
     if (!on) return;
     const pid = firstP();
     if (!pid) { $('#no-hint').textContent = '先にボカロPを選んでください。'; return; }
-    const { used, next } = usedNumbers(pid, song?.id);
+    const { used, next, pos } = usedNumbers(pid, song?.id);
     const raw = f.elements.no.value.trim();
     const no = /^\d{1,3}$/.test(raw) ? raw.padStart(3, '0') : '';
     const legacy = song && song.data.page && !song.data.no && !song.id.includes('-draft-');
     const clash = no && used.includes(no);
-    $('#no-hint').innerHTML = `${!no && legacy ? `以前の形式で作ったページです。番号を入れなければ、URL は今の <span class="mono">/songs/${esc(song.id)}/</span> のままです。番号を入れると <span class="mono">/songs/${esc(pid)}-番号/</span> に変わります。<br>` : ''}${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　次の候補：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
+    $('#no-hint').innerHTML = `${!no && legacy ? `以前の形式で作ったページです。番号を入れなければ、URL は今の <span class="mono">/songs/${esc(song.id)}/</span> のままです。番号を入れると <span class="mono">/songs/${esc(pid)}-番号/</span> に変わります。<br>` : ''}${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　候補（追加した曲の中で${pos}番目）：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
     $('#use-next').addEventListener('click', () => { f.elements.no.value = String(Number(next)); markDirty(); updateNo(); });
   }
   updateNo();
