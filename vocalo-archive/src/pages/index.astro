@@ -48,7 +48,7 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
         <ul class="recent">
           {recent.map(({ song, producers: ps }) => (
             <li>
-              {song.data.image ? <img class="th" src={song.data.image} alt="" loading="lazy" width="640" height="360" /> : <span class="th empty" aria-hidden="true"></span>}
+              {song.data.image ? <img class="th" src={song.data.image} alt="" loading="lazy" width="640" height="360" /> : <img class="th" src="/placeholders/song.svg" alt="" loading="lazy" width="320" height="180" />}
               <span class="label mono">{fmtDate(pub({ song, producers: ps }), '')} 公開</span>
               <a class="t" href={`/songs/${song.id}/`}>{song.data.title}</a>
               <span class="p">{ps.map((p) => p.data.name).join('、')}</span>
@@ -68,7 +68,7 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
         {producers.map((p) => (
           <li>
             <a href={`/p/${p.id}/`}>
-              {p.data.icon ? <img class="av" src={p.data.icon} alt="" loading="lazy" width="200" height="200" /> : <span class="av" aria-hidden="true"></span>}
+              {p.data.icon ? <img class="av" src={p.data.icon} alt="" loading="lazy" width="200" height="200" /> : <img class="av" src="/placeholders/producer.svg" alt="" loading="lazy" width="200" height="200" />}
               <b>{p.data.name}</b>
             </a>
             <span class="label">{songsOf(songs, p.id).length}曲・{p.data.activity}</span>
@@ -130,7 +130,6 @@ const recent = songs.filter((r) => r.song.data.page).sort((a, b) => pub(b).local
   .recent .t { font-size: 24px; font-weight: 700; line-height: 1.5; }
   .recent .p { font-size: 16px; margin-bottom: var(--s1); }
   .recent .th { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; background: var(--soft); margin-bottom: var(--s1); }
-  .recent .th.empty { border-style: dashed; }
   /* ボカロPはアイコンを大きく並べる */
   .pgrid { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s4) var(--s3); }
   .pgrid li { display: grid; gap: 4px; align-content: start; }
