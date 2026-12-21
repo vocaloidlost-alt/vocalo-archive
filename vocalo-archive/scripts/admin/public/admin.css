@@ -275,3 +275,11 @@ table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
   .ev-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
   .ev-move { margin-top: 0; }
 }
+
+/* 編集画面の一番下：前後の曲へ */
+.song-nav { display: flex; justify-content: space-between; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); }
+.song-nav .btn { min-height: 64px; flex: 1 1 0; max-width: 420px; justify-content: flex-start; text-align: left; gap: var(--s1); }
+.song-nav .sn-next { justify-content: flex-end; text-align: right; margin-left: auto; }
+.song-nav .sn-t { display: grid; min-width: 0; }
+.song-nav .sub { font-weight: 400; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-nav .btn:disabled { opacity: .5; cursor: default; }

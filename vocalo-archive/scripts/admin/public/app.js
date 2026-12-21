@@ -681,6 +681,26 @@ function usedNumbers(pid, selfId) {
   return { used, next: String(n).padStart(3, '0'), pos: at >= 0 ? at + 1 : order.length + 1 };
 }
 
+/** 同じボカロP（1人目）の曲を、ボカロPページと同じ順（番号順 → 番号のない曲は追加した順）に並べたときの前後の曲 */
+function songNeighbors(song) {
+  const pid = song?.data.producers?.[0];
+  if (!pid) return { prev: null, next: null };
+  const order = D.songs.filter((s) => s.data.producers?.[0] === pid).sort(songOrder);
+  const i = order.findIndex((s) => s.id === song.id);
+  return { prev: i > 0 ? order[i - 1] : null, next: i >= 0 && i < order.length - 1 ? order[i + 1] : null };
+}
+function songNav(song) {
+  if (!song) return '';
+  const { prev, next } = songNeighbors(song);
+  const b = (s, dir) => {
+    const lbl = dir === 'prev' ? '保存して前の曲へ' : '保存して次の曲へ';
+    if (!s) return `<button type="button" class="btn sn-${dir}" disabled>${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">${dir === 'prev' ? '最初の曲です' : '最後の曲です'}</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
+    const no = s.data.page && s.data.no ? `No.${esc(s.data.no)} ` : '';
+    return `<button type="button" class="btn sn-${dir}" data-go="${esc(s.id)}">${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">${no}「${esc(s.data.title)}」</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
+  };
+  return `<nav class="song-nav" aria-label="前後の曲">${b(prev, 'prev')}${b(next, 'next')}</nav>`;
+}
+
 function viewSongForm(v, id, presetP, restore) {
   const song = id ? sById(id) : null;
   if (id && !song) { v.innerHTML = `<p>曲「${esc(id)}」が見つかりません。</p><p><a href="#songs">曲の一覧へ</a></p>`; return; }
@@ -834,6 +854,7 @@ function viewSongForm(v, id, presetP, restore) {
         </div>
         <div class="right">${song ? `<button type="button" class="btn btn-danger" id="del">${icon('trash')}<span class="btn-t">削除</span></button>` : ''}</div>
       </div>
+      ${songNav(song)}
     </form>
     <aside class="live-pv" aria-label="サイトでの見え方"><div class="pvh"><span>サイトでの見え方</span><span>保存前の内容</span></div><div class="pvbox"><iframe title="サイトでの見え方" tabindex="-1"></iframe></div></aside>
     </div>`;
@@ -1013,7 +1034,21 @@ function viewSongForm(v, id, presetP, restore) {
     markDirty();
     checkDups();
     $('#vdb-result').innerHTML = '<div class="notice" role="status"><h2>VocaDB の内容を入れました</h2><p>内容を確かめてから、下の「保存」を押してください。</p></div>';
+    // 読み込んだ表が畳まれて画面がずれるので、曲名の欄が画面の一番上に来るように合わせる
+    const fs = f.elements.title?.closest('fieldset');
+    if (fs) {
+      const top = $('.top');
+      const head = top && getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().height : 0;
+      scrollTo({ top: scrollY + fs.getBoundingClientRect().top - head - 8 });
+    }
   }
+  // 前後の曲へ。変更があれば保存してから、なければそのまま移る
+  let goAfter = null;
+  $$('[data-go]', f).forEach((b) => b.addEventListener('click', () => {
+    if (!dirty) { scrollTo(0, 0); location.hash = `#song/${encodeURIComponent(b.dataset.go)}`; return; }
+    goAfter = b.dataset.go;
+    f.requestSubmit();
+  }));
   $('#vdb-load').addEventListener('click', loadVocadb);
   $('#vdb-url').addEventListener('input', () => {
     clearTimeout(vdbTimer);
@@ -1080,6 +1115,7 @@ function viewSongForm(v, id, presetP, restore) {
     e.preventDefault();
     const btn = $('button[type="submit"]', f);
     btn.disabled = true;
+    const go = goAfter; goAfter = null;
     const data = collectSong(f);
     // アップロードするファイルの名前は、保存後の ID が決まっていないので、仮の名前（ボカロPのID-番号 か 元の ID）を使う
     const fileId = data.page && firstP() && /^\d{1,3}$/.test(String(data.no)) ? `${firstP()}-${String(data.no).padStart(3, '0')}` : (song?.id || `${firstP() || 'song'}-new`);
@@ -1103,9 +1139,13 @@ function viewSongForm(v, id, presetP, restore) {
       await load();
       toast(data.page && !song?.data.page ? 'ページを公開する設定で保存しました（サイトへの反映は「公開」から）' : '保存しました');
       skipGuard = true;
-      if (location.hash === `#song/${encodeURIComponent(res.id)}`) route(); else location.hash = `#song/${encodeURIComponent(res.id)}`;
+      // 「保存して前／次の曲へ」のときは、その曲の編集画面へ
+      const to = go && D.songs.some((s) => s.id === go) ? go : res.id;
+      if (go) scrollTo(0, 0);
+      if (location.hash === `#song/${encodeURIComponent(to)}`) route(); else location.hash = `#song/${encodeURIComponent(to)}`;
     } catch (err) {
       showErrors($('#errors'), err.errors);
+      if (go) $('#errors').scrollIntoView({ block: 'center' });
     } finally { btn.disabled = false; }
   });
 }
