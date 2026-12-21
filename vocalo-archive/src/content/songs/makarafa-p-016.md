@@ -1,7 +1,7 @@
 ---
 title: "りゅっかの幻想時空戦記"
 page: true
-no: "018"
+no: "016"
 reading: "りゅっかのげんそうじくうせんき"
 romaji: "Ryukka no Gensou Jikuu Senki"
 producers:
@@ -26,12 +26,12 @@ altTitles:
 credits:
   - role: "作詞・作曲"
     name: "マカラファP"
-image: "/images/songs/makarafa-p-018.jpeg"
+image: "/images/songs/makarafa-p-016.jpeg"
 imageRatio: "4:3"
 vocadb: 471352
+order: 16
 addedAt: "2026-12-20"
 publishedAt: "2026-12-21"
-order: 16
 ---
 
 
