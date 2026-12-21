@@ -67,6 +67,7 @@ lyrics: |-
   BURNIN'UP THE FUCK'N YELLOW PLATE！
   This is a silent riot
 publishedAt: "2026-12-21"
+order: 17
 ---
 
 
