@@ -31,6 +31,7 @@ imageRatio: "4:3"
 vocadb: 471352
 addedAt: "2026-12-20"
 publishedAt: "2026-12-21"
+order: 16
 ---
 
 
