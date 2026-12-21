@@ -283,3 +283,12 @@ table.list .grp .label { margin-left: var(--s1); font-weight: 400; }
 .song-nav .sn-t { display: grid; min-width: 0; }
 .song-nav .sub { font-weight: 400; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .song-nav .btn:disabled { opacity: .5; cursor: default; }
+
+/* ボカロPページの曲一覧：ページを作ったかどうかの印 */
+.pnum { display: inline-flex; align-items: center; gap: 8px; }
+.pmark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px dashed var(--rule); flex: none; vertical-align: middle; }
+.pmark.on { border: 2px solid var(--ink); background: var(--ink); color: #fff; }
+.pmark .icon { stroke-width: 3; }
+.pmark-key { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pmark-key .pmark { margin-left: 4px; }
+.plist-songs tr.pg-on td { background: #f1f2f4; }
