@@ -1,7 +1,7 @@
 ---
 title: "ブリのテリヤキ"
 page: true
-no: "008"
+no: "005"
 reading: "ぶりのてりやき"
 romaji: "Buri no Teriyaki"
 producers:
@@ -28,7 +28,9 @@ credits:
   - role: "作詞・作曲"
     name: "マカラファP"
 vocadb: 471288
+order: 5
 addedAt: "2026-12-20"
+publishedAt: "2026-12-21"
 lyrics: |-
   雪が解け始め　暖かさ増す日差し
   でも心の底　冷えたまま
@@ -48,8 +50,6 @@ lyrics: |-
   もう止まったままで動かない時計
   いつかこの夢　覚めるのでしょうか？
   すり硝子の迷路から
-publishedAt: "2026-12-21"
-order: 5
 ---
 
 
