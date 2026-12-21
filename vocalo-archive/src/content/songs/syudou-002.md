@@ -1,7 +1,7 @@
 ---
 title: "ジョウビタキ"
 page: true
-no: "001"
+no: "002"
 reading: "じょうびたき"
 romaji: "Joubitaki"
 producers:
@@ -35,7 +35,7 @@ credits:
     name: "syudou"
   - role: "イラスト"
     name: "優矢"
-image: "/images/songs/syudou-001.jpeg"
+image: "/images/songs/syudou-002.jpeg"
 imageRatio: "4:3"
 vocadb: 434516
 addedAt: "2026-12-16"
