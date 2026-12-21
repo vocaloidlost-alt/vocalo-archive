@@ -77,7 +77,7 @@ const countOf = (st: string) => rows.filter((r) => r.song.data.status === st).le
           data-posted={d.posted ?? ''}
           data-published={d.page ? (d.publishedAt ?? d.addedAt ?? '') : ''}
         >
-          {d.image ? <img class="th" src={d.image} alt="" loading="lazy" width="320" height="180" /> : <span class="th empty" aria-hidden="true"></span>}
+          {d.image ? <img class="th" src={d.image} alt="" loading="lazy" width="320" height="180" /> : <img class="th" src="/placeholders/song.svg" alt="" loading="lazy" width="320" height="180" />}
           <span class="t">{d.page ? <a href={`/songs/${song.id}/`}>{d.title}</a> : d.title}</span>
           {showProducer && <span class="pc">{producers.map((p, j) => <>{j > 0 && '、'}<a href={`/p/${p.id}/`}>{p.data.name}</a></>)}</span>}
           <span class="meta mono">{showNo && d.no && <>No.{d.no}・</>}{d.posted ? fmtDate(d.posted) : '投稿日不明'}</span>
@@ -105,7 +105,6 @@ const countOf = (st: string) => rows.filter((r) => r.song.data.status === st).le
   .cards li { display: grid; gap: 6px; align-content: start; }
   .cards li[hidden] { display: none; }
   .th { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; background: var(--soft); margin-bottom: 2px; }
-  .th.empty { border-style: dashed; }
   .t { font-size: 18px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
   .pc { font-size: 15px; }
   .meta { font-size: 14px; color: var(--mute); }

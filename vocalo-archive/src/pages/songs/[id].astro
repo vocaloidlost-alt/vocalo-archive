@@ -163,7 +163,7 @@ const links = [
         <ul class="others">
           {others.map((r) => (
             <li>
-              {r.song.data.image ? <img class="oth" src={r.song.data.image} alt="" loading="lazy" width="208" height="117" /> : <span class="oth empty" aria-hidden="true"></span>}
+              {r.song.data.image ? <img class="oth" src={r.song.data.image} alt="" loading="lazy" width="208" height="117" /> : <img class="oth" src="/placeholders/song.svg" alt="" loading="lazy" width="208" height="117" />}
               <span class="ot">
                 {r.song.data.page ? <a href={`/songs/${r.song.id}/`}>{r.song.data.title}</a> : <span class="t">{r.song.data.title}</span>}
                 <span class="label">{r.song.data.posted ? `${year(r.song.data.posted)}年投稿・` : ''}{r.song.data.status}</span>
@@ -261,7 +261,6 @@ const links = [
   .others { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: var(--s4); }
   .others li { border-top: 1px solid var(--rule); padding-block: var(--s2) var(--s3); display: flex; gap: var(--s2); align-items: flex-start; }
   .oth { flex: none; display: block; width: 104px; aspect-ratio: 16 / 9; height: auto; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; background: var(--soft); }
-  .oth.empty { border-style: dashed; }
   .ot { display: grid; min-width: 0; }
   .others a, .others .t { font-size: 20px; font-weight: 700; line-height: 1.5; }
   .others .label { display: block; font-weight: 400; }

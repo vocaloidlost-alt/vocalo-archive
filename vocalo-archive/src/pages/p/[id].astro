@@ -29,7 +29,7 @@ const hasBody = Boolean(p.body?.trim());
           <h1 class="title-xl" data-pagefind-meta="title">{p.data.name}</h1>
           <div class="yomi">{p.data.reading}{p.data.aliases.length > 0 && <span>（別名：{p.data.aliases.join('、')}）</span>}</div>
         </div>
-        {p.data.icon && <img class="av" src={p.data.icon} alt={`${p.data.name}のアイコン`} width="200" height="200" data-pagefind-meta="image[src]" />}
+        {p.data.icon ? <img class="av" src={p.data.icon} alt={`${p.data.name}のアイコン`} width="200" height="200" data-pagefind-meta="image[src]" /> : <img class="av" src="/placeholders/producer.svg" alt="" width="200" height="200" />}
       </div>
     </section>
 
