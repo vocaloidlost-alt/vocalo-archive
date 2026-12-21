@@ -211,6 +211,11 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       const v = Number(String(input.vocadb).trim());
       if (Number.isInteger(v) && v > 0) d.vocadb = v; else e.push('VocaDB の曲 ID が正しくありません');
     }
+    // 並び番号（そのボカロPの曲の中での順番。管理画面だけで使う）
+    if (s('order')) {
+      const o = Number(s('order').normalize('NFKC'));
+      if (Number.isInteger(o) && o > 0) d.order = o; else e.push('並び番号は1以上の数字で入力してください');
+    }
     d.addedAt = s('addedAt') || today();
     if (!DATE_RE.test(d.addedAt)) e.push('記録した日の形式が正しくありません');
     if (s('publishedAt')) d.publishedAt = s('publishedAt');
@@ -303,6 +308,43 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     }
   }
 
+  // ---- 並び番号 ----
+  // そのボカロP（1人目）の曲のうち並び番号のある曲を番号順に並べ、self を want 番目に入れて 1, 2, 3… と振り直す。
+  // 同じ番号の曲があれば、その曲から後ろが1つずつ下がる。self が null なら詰めるだけ（削除・付け替えのあと）
+  function reorder(pid, selfId, want) {
+    if (!pid) return;
+    const all = loadSongs();
+    const list = all.filter((x) => x.data.producers?.[0] === pid && x.id !== selfId && Number.isInteger(x.data.order))
+      .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
+    if (selfId && Number.isInteger(want)) {
+      const self = all.find((x) => x.id === selfId);
+      if (self) list.splice(Math.min(Math.max(want, 1) - 1, list.length), 0, self);
+    }
+    list.forEach((x, i) => {
+      if (x.data.order === i + 1) return;
+      x.data.order = i + 1;
+      writeMd(`${SONGS_DIR}/${x.id}.md`, x.data, x.body);
+    });
+  }
+  const lastOrder = (pid) => Math.max(0, ...loadSongs().filter((x) => x.data.producers?.[0] === pid).map((x) => (Number.isInteger(x.data.order) ? x.data.order : 0)));
+
+  /** 並び番号をまとめて振り直す。ids の順に 1, 2, 3…。ids にないそのボカロPの曲は、その後ろに今の並びのまま続ける */
+  function setOrder({ producer, ids } = {}) {
+    if (!listIds(PRODUCERS_DIR).includes(producer)) return { status: 404, errors: ['ボカロP が見つかりません'] };
+    const mine = loadSongs().filter((x) => x.data.producers?.[0] === producer);
+    const want = (Array.isArray(ids) ? ids : []).map((id) => mine.find((x) => x.id === id)).filter(Boolean);
+    const seen = new Set(want.map((x) => x.id));
+    const rest = mine.filter((x) => !seen.has(x.id)).sort((a, b) => (a.data.order ?? Infinity) - (b.data.order ?? Infinity));
+    let changed = 0;
+    [...want, ...rest].forEach((x, i) => {
+      if (x.data.order === i + 1) return;
+      x.data.order = i + 1;
+      writeMd(`${SONGS_DIR}/${x.id}.md`, x.data, x.body);
+      changed++;
+    });
+    return { status: 200, changed };
+  }
+
   function saveSong({ prevId, data, body }) {
     if (prevId && !ID_RE.test(prevId)) return { status: 400, errors: ['元の ID が正しくありません'] };
     const songs = loadSongs();
@@ -332,8 +374,13 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     }
     if (!ID_RE.test(id)) return { status: 400, errors: ['ボカロP の ID が正しくありません'] };
 
+    // 並び番号：新しい曲で空欄なら最後に足す。番号があれば、その位置に入れて後ろの曲を下げる
+    const oldP = prev?.data.producers?.[0];
+    const want = d.order ?? (!prev ? lastOrder(p0) + 1 : undefined);
     if (prevId && prevId !== id) renameSong(songs, prevId, id, d);
     writeMd(`${SONGS_DIR}/${id}.md`, d, body);
+    if (want !== undefined) reorder(p0, id, want);
+    if (oldP && oldP !== p0) reorder(oldP, null);
     return { status: 200, id };
   }
 
@@ -343,6 +390,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (!store.exists(file)) return { status: 404, errors: ['曲が見つかりません'] };
     const { data } = parseMd(store.read(file));
     store.remove(file);
+    if (Number.isInteger(data.order)) reorder(data.producers?.[0], null); // 後ろの曲の番号を詰める
     if (typeof data.image === 'string' && data.image.startsWith('/images/songs/')) {
       const img = `public${data.image}`;
       if (store.exists(img)) store.remove(img);
@@ -368,10 +416,11 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (!list.length) return { status: 400, errors: ['曲名を1行に1曲ずつ入力してください'] };
     const taken = listIds(SONGS_DIR);
     const ids = [];
+    let order = lastOrder(producer); // 並び番号は今の最後の続きから、上から順に
     for (const { title, reading, romaji } of list) {
       const id = draftId(producer, taken);
       taken.push(id);
-      writeMd(`${SONGS_DIR}/${id}.md`, { title, ...(reading ? { reading } : {}), ...(romaji ? { romaji } : {}), page: false, producers: [producer], status: '未発掘', addedAt: today() }, '');
+      writeMd(`${SONGS_DIR}/${id}.md`, { title, ...(reading ? { reading } : {}), ...(romaji ? { romaji } : {}), page: false, producers: [producer], status: '未発掘', order: ++order, addedAt: today() }, '');
       ids.push(id);
     }
     return { status: 200, ids };
@@ -644,5 +693,5 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     };
   }
 
-  return { data, vocadbArtistSongs, bulkEdit, diffFile, saveSong, deleteSong, addStubs, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
+  return { data, vocadbArtistSongs, bulkEdit, diffFile, saveSong, deleteSong, addStubs, setOrder, saveProducer, deleteProducer, uploadImage, uploadProducerIcon, checkAudio, vocadbSong, loadSongs, loadProducers, AUDIO_TYPES, ID_RE };
 }

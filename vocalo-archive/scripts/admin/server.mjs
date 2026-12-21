@@ -205,6 +205,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && path === '/api/song') return reply(res, core().saveSong(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/song/')) return reply(res, core().deleteSong(path.slice(10)));
     if (req.method === 'POST' && path === '/api/bulk') return reply(res, core().bulkEdit(JSON.parse(await readBody(req, 1e6))));
+    if (req.method === 'POST' && path === '/api/order') return reply(res, core().setOrder(JSON.parse(await readBody(req, 1e6))));
     if (req.method === 'POST' && path === '/api/stubs') return reply(res, core().addStubs(JSON.parse(await readBody(req, 1e6))));
     if (req.method === 'POST' && path === '/api/producer') return reply(res, core().saveProducer(JSON.parse(await readBody(req, 5e6))));
     if (req.method === 'DELETE' && path.startsWith('/api/producer/')) return reply(res, core().deleteProducer(path.slice(14)));

@@ -113,6 +113,7 @@ export async function handle(method, path, body, raw) {
     if (rel.startsWith('public/images/')) d.image = '/' + rel.slice('public/'.length);
     return { status: 200, ...d };
   }
+  if (method === 'POST' && p === '/api/order') return run((c) => c.setOrder(body), `並び番号を振り直し（${(body?.ids || []).length}曲）`);
   if (method === 'POST' && p === '/api/stubs') return run((c) => c.addStubs(body), `曲名をまとめて追加（${(body?.titles || []).length}曲）`);
   if (method === 'POST' && p === '/api/producer') return run((c) => c.saveProducer(body), `ボカロPを保存: ${title(body)}`);
   if (method === 'DELETE' && p.startsWith('/api/producer/')) return run((c) => c.deleteProducer(decodeURIComponent(p.slice(14))), `ボカロPを削除: ${decodeURIComponent(p.slice(14))}`);

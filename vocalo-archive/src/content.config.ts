@@ -109,6 +109,8 @@ const songs = defineCollection({
     lyrics: z.string().optional(),
     // 動画時間（例: "4:05"、"1:02:30"）
     duration: z.string().optional(),
+    // 並び番号（そのボカロPの曲の中での順番。管理画面だけで使う）
+    order: z.number().int().optional(),
     // このサイトに記録した日 / 個別ページを公開した日
     addedAt: optDate,
     publishedAt: optDate,

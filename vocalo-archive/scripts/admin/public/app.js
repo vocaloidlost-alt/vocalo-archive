@@ -425,8 +425,11 @@ const songOrder = (a, b) => (a.data.no || b.data.no
 // 投稿日の古い順。投稿日が分からない曲は最後。同じ日・投稿日なしどうしは追加した順（記録した日 → 追加した順）
 const postedOrder = (a, b) => cmpStr(a.data.posted, b.data.posted)
   || cmpStr(a.data.addedAt, b.data.addedAt) || draftNo(a.id) - draftNo(b.id) || a.id.localeCompare(b.id);
-/** そのボカロP（1人目）の曲を投稿日順に並べたもの。番号の候補・ボカロPページの番号・前後の曲に使う */
-const postedList = (pid) => D.songs.filter((s) => s.data.producers?.[0] === pid).sort(postedOrder);
+/** そのボカロP（1人目）の曲を並び番号の順に並べたもの。並び番号のない曲は後ろに投稿日順で続く。
+ * 番号の候補・ボカロPページの一覧・前後の曲に使う */
+const orderOf = (s) => (Number.isInteger(s.data.order) ? s.data.order : Infinity);
+const orderList = (pid) => D.songs.filter((s) => s.data.producers?.[0] === pid).sort((a, b) => orderOf(a) - orderOf(b) || postedOrder(a, b));
+const lastOrder = (pid) => Math.max(0, ...D.songs.filter((s) => s.data.producers?.[0] === pid && Number.isInteger(s.data.order)).map((s) => s.data.order));
 
 // ---------- 曲の一覧 ----------
 const LIST_KEY = 'admin-songs-ui';
@@ -675,29 +678,27 @@ const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
 /** そのボカロPで使われている番号と、番号の候補
- * 候補は「そのボカロPの曲を投稿日順に並べたとき、この曲が何番目か」（管理画面のボカロPページに出している番号と同じ）。
- * まだ保存していない新しい曲は最後に足したものとして数える。その番号がほかの曲で使われていたら、空いている次の番号にする */
-function usedNumbers(pid, selfId) {
+ * 候補は並び番号（フォームの「並び番号」欄の値。空なら保存してある並び番号、それもなければ最後の次）。
+ * その番号がほかの曲で使われていたら、空いている次の番号にする */
+function usedNumbers(pid, selfId, formOrder) {
   const mine = D.songs.filter((s) => s.data.producers?.[0] === pid);
   const used = mine.filter((s) => s.id !== selfId && s.data.page && s.data.no).map((s) => s.data.no).sort();
-  const order = [...mine].sort(postedOrder);
-  const at = selfId ? order.findIndex((s) => s.id === selfId) : -1;
-  let n = at >= 0 ? at + 1 : order.length + 1;
+  const self = selfId ? mine.find((s) => s.id === selfId) : null;
+  const pos = Number(formOrder) > 0 ? Number(formOrder) : Number.isInteger(self?.data.order) ? self.data.order : lastOrder(pid) + 1;
+  let n = pos;
   while (used.includes(String(n).padStart(3, '0')) && n < 999) n++;
-  return { used, next: String(n).padStart(3, '0'), pos: at >= 0 ? at + 1 : order.length + 1 };
+  return { used, next: String(n).padStart(3, '0'), pos };
 }
 
-/** 同じボカロP（1人目）の曲を投稿日順に並べて、この曲の前後で「ページをまだ作っていない曲」を探す */
+/** 同じボカロP（1人目）の曲を並び番号の順に並べて、この曲の前後で「ページをまだ作っていない曲」を探す */
 function songNeighbors(song) {
   const pid = song?.data.producers?.[0];
   if (!pid) return { prev: null, next: null };
-  const order = postedList(pid);
+  const order = orderList(pid);
   const i = order.findIndex((s) => s.id === song.id);
   if (i < 0) return { prev: null, next: null };
-  const pick = (s, n) => (s ? { s, n } : null);
-  const prevI = order.slice(0, i).map((x, j) => [x, j]).reverse().find(([x]) => !x.data.page);
-  const nextI = order.slice(i + 1).map((x, j) => [x, i + 1 + j]).find(([x]) => !x.data.page);
-  return { prev: prevI && pick(prevI[0], prevI[1] + 1), next: nextI && pick(nextI[0], nextI[1] + 1) };
+  const hit = (s) => (s ? { s, n: Number.isInteger(s.data.order) ? s.data.order : null } : null);
+  return { prev: hit(order.slice(0, i).reverse().find((x) => !x.data.page)), next: hit(order.slice(i + 1).find((x) => !x.data.page)) };
 }
 function songNav(song) {
   if (!song) return '';
@@ -706,7 +707,7 @@ function songNav(song) {
     const lbl = dir === 'prev' ? '保存して前の未作成の曲へ' : '保存して次の未作成の曲へ';
     if (!hit) return `<button type="button" class="btn sn-${dir}" disabled>${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">未作成の曲はもうありません</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
     const { s, n } = hit;
-    const no = `${n}番 `;
+    const no = n ? `${n}番 ` : '';
     return `<button type="button" class="btn sn-${dir}" data-go="${esc(s.id)}">${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">${no}「${esc(s.data.title)}」</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
   };
   return `<nav class="song-nav" aria-label="前後の未作成の曲">${b(prev, 'prev')}${b(next, 'next')}</nav>`;
@@ -759,6 +760,7 @@ function viewSongForm(v, id, presetP, restore) {
       </fieldset>
 
       <fieldset class="fs"><legend>ページ</legend>
+        ${field('並び番号', `<input type="text" name="order" value="${esc(d.order ?? (song ? '' : (presetP ? lastOrder(presetP) + 1 : '')))}" class="mono-in" inputmode="numeric" style="max-width:160px" autocomplete="off">`, { hint: 'そのボカロPの曲の中での順番。今ある番号を入れると、その番号の曲から後ろが1つずつ下がります。新しい曲で空欄なら最後に入ります。ページを公開するときの番号の候補になります。' })}
         <label class="choice" style="align-self:start"><input type="checkbox" name="page" ${d.page ? 'checked' : ''}><span>ページを公開する</span></label>
         <div id="no-box" ${d.page ? '' : 'hidden'}>
           ${field('番号（そのボカロPの中での投稿順）', text('no', d.no ? String(Number(d.no)) : '', 'class="mono-in" inputmode="numeric" style="max-width:160px"'), { req: true, hint: '<span id="no-hint"></span>' })}
@@ -885,12 +887,12 @@ function viewSongForm(v, id, presetP, restore) {
     if (!on) return;
     const pid = firstP();
     if (!pid) { $('#no-hint').textContent = '先にボカロPを選んでください。'; return; }
-    const { used, next, pos } = usedNumbers(pid, song?.id);
+    const { used, next, pos } = usedNumbers(pid, song?.id, f.elements.order.value);
     const raw = f.elements.no.value.trim();
     const no = /^\d{1,3}$/.test(raw) ? raw.padStart(3, '0') : '';
     const legacy = song && song.data.page && !song.data.no && !song.id.includes('-draft-');
     const clash = no && used.includes(no);
-    $('#no-hint').innerHTML = `${!no && legacy ? `以前の形式で作ったページです。番号を入れなければ、URL は今の <span class="mono">/songs/${esc(song.id)}/</span> のままです。番号を入れると <span class="mono">/songs/${esc(pid)}-番号/</span> に変わります。<br>` : ''}${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　候補（追加した曲の中で${pos}番目）：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
+    $('#no-hint').innerHTML = `${!no && legacy ? `以前の形式で作ったページです。番号を入れなければ、URL は今の <span class="mono">/songs/${esc(song.id)}/</span> のままです。番号を入れると <span class="mono">/songs/${esc(pid)}-番号/</span> に変わります。<br>` : ''}${no ? `URL：<span class="mono">/songs/${esc(pid)}-${no}/</span>${clash ? '　<b style="color:#ce0000">この番号はすでに使われています</b>' : ''}<br>` : ''}使用済み：<span class="mono">${used.length ? used.join(', ') : 'なし'}</span>　候補（並び番号 ${pos}）：<button type="button" class="linkish mono" id="use-next" style="min-height:0">${next}</button>`;
     $('#use-next').addEventListener('click', () => { f.elements.no.value = String(Number(next)); markDirty(); updateNo(); });
   }
   updateNo();
@@ -900,6 +902,7 @@ function viewSongForm(v, id, presetP, restore) {
     markDirty();
     const n = e.target.name;
     if (n === 'no') { f.elements.no.value = f.elements.no.value.replace(/[^0-9]/g, '').slice(0, 3); updateNo(); }
+    if (n === 'order') { f.elements.order.value = f.elements.order.value.normalize('NFKC').replace(/[^0-9]/g, '').slice(0, 4); if (f.elements.page.checked) updateNo(); }
     if (n === 'post-url' || n === 'post-host' || n === 'post-id') {
       const row = e.target.closest('[data-post]');
       const host = $('[name="post-host"]', row), pid = $('[name="post-id"]', row), purl = $('[name="post-url"]', row);
@@ -934,7 +937,7 @@ function viewSongForm(v, id, presetP, restore) {
     if (['producer', 'r-song', 'status', 'tag', 'page'].includes(n)) markDirty();
     if (n === 'producer') { checkDups(); updateNo(); }
     if (n === 'page') {
-      if (f.elements.page.checked && !f.elements.no.value && firstP()) f.elements.no.value = String(Number(usedNumbers(firstP(), song?.id).next));
+      if (f.elements.page.checked && !f.elements.no.value && firstP()) f.elements.no.value = String(Number(usedNumbers(firstP(), song?.id, f.elements.order.value).next));
       updateNo();
     }
   });
@@ -1185,7 +1188,7 @@ function collectSong(f) {
     })),
     audio: f.elements['audio-remove']?.checked ? '' : val('audio'),
     image: f.elements['image-remove']?.checked ? '' : val('image'),
-    lyrics: val('lyrics'), addedAt: val('addedAt'), publishedAt: val('publishedAt'), body: val('body'),
+    lyrics: val('lyrics'), order: val('order'), addedAt: val('addedAt'), publishedAt: val('publishedAt'), body: val('body'),
   };
 }
 
@@ -1408,6 +1411,19 @@ function viewUpdate(v) {
   });
 }
 
+/** 並び番号を ids の順に振り直して、画面を描き直す */
+async function applyOrder(p, ids, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/order', { producer: p.id, ids });
+    dirty = false;
+    await load();
+    toast(r.changed ? `${r.changed}曲の並び番号を振り直しました` : '並び番号は変わりませんでした');
+    skipGuard = true;
+    route();
+  } catch (err) { toast((err.errors || ['振り直せませんでした'])[0]); if (btn) btn.disabled = false; }
+}
+
 // ---------- VocaDB からボカロPの曲を取り込む（曲名だけ） ----------
 const SONG_TYPES = { Original: 'オリジナル', Cover: 'カバー', Remix: 'リミックス', Remaster: 'リマスター', Instrumental: 'インスト', Mashup: 'マッシュアップ', MusicPV: 'PV', DramaPV: 'ドラマ', Other: 'その他' };
 function vocadbImport(p) {
@@ -1429,7 +1445,15 @@ function vocadbImport(p) {
         <td class="t">${esc(x.title)}</td><td class="mono">${x.posted ? esc(fmtDate(x.posted)) : '—'}</td><td>${esc(SONG_TYPES[x.type] || x.type)}</td>
         <td>${x.done ? '<span class="chip muted">登録済み</span>' : x.maybeDeleted ? '<span class="chip warn">削除済みかも</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">曲がありません</td></tr>'}
       </tbody></table>
-      <div class="actions" style="margin-top:16px"><button type="button" class="btn btn-primary" id="vdbp-add" ${n ? '' : 'disabled'}>${icon('plus')}選んだ ${n}曲を追加</button></div>`;
+      <div class="actions" style="margin-top:16px"><button type="button" class="btn btn-primary" id="vdbp-add" ${n ? '' : 'disabled'}>${icon('plus')}選んだ ${n}曲を追加</button>${matched().length ? `<button type="button" class="btn" id="vdbp-order">VocaDB の並びで並び番号を振る（登録済み ${matched().length}曲）</button>` : ''}</div>
+      ${matched().length ? '<p class="hint">「VocaDB の並びで並び番号を振る」：登録済みの曲に、この表の並び（公開日の古い順）で 1, 2, 3… と振り直します。VocaDB にない曲は、その後ろに今の順番のまま続きます。</p>' : ''}`;
+  };
+  // この表の並びで、登録済みの曲（このボカロPが1人目）を探す
+  const matched = () => {
+    const mineP = D.songs.filter((s) => s.data.producers?.[0] === p.id);
+    const seen = new Set();
+    return list.map((x) => mineP.find((s) => Number(s.data.vocadb) === x.vocadb) || mineP.find((s) => [s.data.title, ...(s.data.altTitles || [])].some((t) => looseKey(t) === looseKey(x.title))))
+      .filter((s) => s && !seen.has(s.id) && seen.add(s.id));
   };
   $('#vdbp-load').addEventListener('click', async () => {
     const btn = $('#vdbp-load');
@@ -1453,6 +1477,11 @@ function vocadbImport(p) {
     if (b) {
       for (const x of visible()) x.ck = b.dataset.pick === 'all' ? true : b.dataset.pick === 'none' ? false : x.maybeDeleted;
       draw();
+      return;
+    }
+    if (e.target.closest('#vdbp-order')) {
+      if (dirty && !(await confirmDialog('保存していない変更があります', '上のボカロPの情報に保存していない変更があります。続けると、その変更は破棄されます。続けますか？', '続ける'))) return;
+      await applyOrder(p, matched().map((s) => s.id), e.target.closest('#vdbp-order'));
       return;
     }
     if (e.target.closest('#vdbp-add')) {
@@ -1535,9 +1564,9 @@ function viewProducerForm(v, id, restore) {
   const evs = d.events?.length ? d.events : [{ kind: 'debut' }, { kind: 'last' }];
   const ssOpts = [...new Set([...preset('songStatus'), ...(d.songStatus || [])])];
   const siteLink = p && D.siteUrl ? `<div class="actions site-link"><a class="btn btn-sm" href="${esc(D.siteUrl)}/p/${encodeURIComponent(p.id)}/" target="_blank" rel="noopener">${icon('external', 16)}サイトでこのページを見る</a><span class="hint">まだ公開していない変更は、サイトには出ていません。</span></div>` : '';
-  const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)).sort(postedOrder) : [];
-  // 投稿日順の番号（このボカロPが1人目の曲だけ。番号の候補と同じ数え方）
-  const posNo = new Map(p ? postedList(p.id).map((s, i) => [s.id, i + 1]) : []);
+  // 並び番号の順（このボカロPが1人目の曲）。合作で2人目以降の曲は後ろに投稿日順
+  const songs = p ? [...orderList(p.id), ...D.songs.filter((s) => s.data.producers?.[0] !== p.id && s.data.producers?.includes(p.id)).sort(postedOrder)] : [];
+  const noOrder = p ? orderList(p.id).filter((s) => !Number.isInteger(s.data.order)).length : 0;
   v.innerHTML = `
     <div class="page-head"><div><a href="#producers" class="linkish">${icon('back')}ボカロPの一覧</a><h1>${p ? esc(p.data.name) : 'ボカロPを追加'}</h1></div>${siteLink}</div>
     ${draft ? draftBanner(draft) : ''}
@@ -1602,8 +1631,11 @@ function viewProducerForm(v, id, restore) {
     <section class="fs" style="margin-top:64px">
       <h2 class="title-l" style="border-bottom:1px solid var(--rule);padding-bottom:8px">このボカロPの曲（${songs.length}曲）</h2>
       <div id="stub-errors" hidden></div>
-      ${songs.length ? `<p class="hint" style="margin:0 0 8px">投稿日の古い順です。左の番号は、ページを公開するときの番号の候補になります。</p><table class="list"><thead><tr><th>番号</th><th>曲名</th><th>発掘状況</th><th>ページ</th><th></th></tr></thead><tbody>
-        ${songs.map((s) => `<tr><td class="mono">${posNo.get(s.id) ?? '—'}</td><td class="t">${esc(s.data.title)}<span class="sub mono">${s.data.posted ? esc(fmtDate(s.data.posted)) : '投稿日不明'}</span></td><td>${digLabel(s.data.status)}</td><td>${pageLabel(s)}${s.data.page && s.data.no ? ` <span class="mono" style="font-size:14px;color:var(--mute)">No.${esc(s.data.no)}</span>` : ''}</td><td><a href="#song/${encodeURIComponent(s.id)}">${s.data.page ? '編集' : '詳しく編集'}</a></td></tr>`).join('')}
+      ${songs.length ? `<p class="hint" style="margin:0 0 8px">並び番号の順です。並び番号は、ページを公開するときの番号の候補になります。間に曲を入れたいときは、曲の編集画面で並び番号を入れてください。</p>
+        <p class="hint pmark-key" style="margin:0 0 8px"><span class="pmark on">${icon('check', 14)}</span>ページ作成済み　<span class="pmark"></span>まだ作っていない</p>
+        ${noOrder ? `<div class="notice" style="margin-bottom:16px"><p>並び番号のない曲が ${noOrder}曲あります。下の「VocaDB から曲を取り込む」で読み込むと、VocaDB の並び（公開日の古い順）で番号を振れます。VocaDB にない場合は投稿日順でも振れます。</p><div class="actions" style="margin-top:8px"><button type="button" class="btn btn-sm" id="order-posted">投稿日順で並び番号を振る</button></div></div>` : ''}
+        <table class="list plist-songs"><thead><tr><th>並び番号</th><th>曲名</th><th>発掘状況</th><th>ページ</th><th></th></tr></thead><tbody>
+        ${songs.map((s) => `<tr class="${s.data.page ? 'pg-on' : ''}"><td class="mono"><span class="pnum"><span class="pmark ${s.data.page ? 'on' : ''}" title="${s.data.page ? 'ページ作成済み' : 'ページ未作成'}">${s.data.page ? icon('check', 14) : ''}</span>${s.data.producers?.[0] === p.id && Number.isInteger(s.data.order) ? s.data.order : '—'}</span></td><td class="t">${esc(s.data.title)}<span class="sub mono">${s.data.posted ? esc(fmtDate(s.data.posted)) : '投稿日不明'}</span></td><td>${digLabel(s.data.status)}</td><td>${pageLabel(s)}${s.data.page && s.data.no ? ` <span class="mono" style="font-size:14px;color:var(--mute)">No.${esc(s.data.no)}</span>` : ''}</td><td><a href="#song/${encodeURIComponent(s.id)}">${s.data.page ? '編集' : '詳しく編集'}</a></td></tr>`).join('')}
       </tbody></table>` : '<p class="empty">まだ曲がありません。</p>'}
       <form id="stubs" class="field" style="margin-top:24px" novalidate>
         <span class="label">曲名をまとめて追加</span>
@@ -1724,6 +1756,13 @@ function viewProducerForm(v, id, restore) {
   const grow = (t) => { t.style.height = 'auto'; t.style.height = `${Math.max(t.scrollHeight + 2, 0)}px`; };
   $('.stub-titles')?.addEventListener('input', (e) => grow(e.target));
   if (p) vocadbImport(p);
+  // 並び番号を投稿日順で振る（投稿日の分からない曲は後ろに、今の並びのまま）
+  $('#order-posted')?.addEventListener('click', async (e) => {
+    if (dirty && !(await confirmDialog('保存していない変更があります', '上のボカロPの情報に保存していない変更があります。続けると、その変更は破棄されます。続けますか？', '続ける'))) return;
+    const mine = orderList(p.id);
+    const ids = [...mine.filter((s) => s.data.posted).sort(postedOrder), ...mine.filter((s) => !s.data.posted)].map((s) => s.id);
+    await applyOrder(p, ids, e.currentTarget);
+  });
   $('#stubs')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const titles = e.target.elements.titles.value.split('\n').map((s) => s.trim()).filter(Boolean);
