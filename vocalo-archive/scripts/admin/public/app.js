@@ -422,6 +422,12 @@ const songOrder = (a, b) => (a.data.no || b.data.no
   ? cmpStr(a.data.no, b.data.no) || a.id.localeCompare(b.id)
   : cmpStr(a.data.addedAt, b.data.addedAt) || draftNo(a.id) - draftNo(b.id) || a.id.localeCompare(b.id));
 
+// 投稿日の古い順。投稿日が分からない曲は最後。同じ日・投稿日なしどうしは追加した順（記録した日 → 追加した順）
+const postedOrder = (a, b) => cmpStr(a.data.posted, b.data.posted)
+  || cmpStr(a.data.addedAt, b.data.addedAt) || draftNo(a.id) - draftNo(b.id) || a.id.localeCompare(b.id);
+/** そのボカロP（1人目）の曲を投稿日順に並べたもの。番号の候補・ボカロPページの番号・前後の曲に使う */
+const postedList = (pid) => D.songs.filter((s) => s.data.producers?.[0] === pid).sort(postedOrder);
+
 // ---------- 曲の一覧 ----------
 const LIST_KEY = 'admin-songs-ui';
 const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -669,36 +675,41 @@ const sourceRow = (a) => pairRow('src', a, ['発掘元', 'URL（任意）', '週
 const videoRow = (a) => pairRow('vid', a, ['説明（任意）', '映像のURL', '再投稿された動画']);
 
 /** そのボカロPで使われている番号と、番号の候補
- * 候補は「そのボカロPの曲を、ボカロPページと同じ順（番号順 → 番号のない曲は追加した順）に並べたとき、この曲が何番目か」。
+ * 候補は「そのボカロPの曲を投稿日順に並べたとき、この曲が何番目か」（管理画面のボカロPページに出している番号と同じ）。
  * まだ保存していない新しい曲は最後に足したものとして数える。その番号がほかの曲で使われていたら、空いている次の番号にする */
 function usedNumbers(pid, selfId) {
   const mine = D.songs.filter((s) => s.data.producers?.[0] === pid);
   const used = mine.filter((s) => s.id !== selfId && s.data.page && s.data.no).map((s) => s.data.no).sort();
-  const order = [...mine].sort(songOrder);
+  const order = [...mine].sort(postedOrder);
   const at = selfId ? order.findIndex((s) => s.id === selfId) : -1;
   let n = at >= 0 ? at + 1 : order.length + 1;
   while (used.includes(String(n).padStart(3, '0')) && n < 999) n++;
   return { used, next: String(n).padStart(3, '0'), pos: at >= 0 ? at + 1 : order.length + 1 };
 }
 
-/** 同じボカロP（1人目）の曲を、ボカロPページと同じ順（番号順 → 番号のない曲は追加した順）に並べたときの前後の曲 */
+/** 同じボカロP（1人目）の曲を投稿日順に並べて、この曲の前後で「ページをまだ作っていない曲」を探す */
 function songNeighbors(song) {
   const pid = song?.data.producers?.[0];
   if (!pid) return { prev: null, next: null };
-  const order = D.songs.filter((s) => s.data.producers?.[0] === pid).sort(songOrder);
+  const order = postedList(pid);
   const i = order.findIndex((s) => s.id === song.id);
-  return { prev: i > 0 ? order[i - 1] : null, next: i >= 0 && i < order.length - 1 ? order[i + 1] : null };
+  if (i < 0) return { prev: null, next: null };
+  const pick = (s, n) => (s ? { s, n } : null);
+  const prevI = order.slice(0, i).map((x, j) => [x, j]).reverse().find(([x]) => !x.data.page);
+  const nextI = order.slice(i + 1).map((x, j) => [x, i + 1 + j]).find(([x]) => !x.data.page);
+  return { prev: prevI && pick(prevI[0], prevI[1] + 1), next: nextI && pick(nextI[0], nextI[1] + 1) };
 }
 function songNav(song) {
   if (!song) return '';
   const { prev, next } = songNeighbors(song);
-  const b = (s, dir) => {
-    const lbl = dir === 'prev' ? '保存して前の曲へ' : '保存して次の曲へ';
-    if (!s) return `<button type="button" class="btn sn-${dir}" disabled>${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">${dir === 'prev' ? '最初の曲です' : '最後の曲です'}</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
-    const no = s.data.page && s.data.no ? `No.${esc(s.data.no)} ` : '';
+  const b = (hit, dir) => {
+    const lbl = dir === 'prev' ? '保存して前の未作成の曲へ' : '保存して次の未作成の曲へ';
+    if (!hit) return `<button type="button" class="btn sn-${dir}" disabled>${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">未作成の曲はもうありません</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
+    const { s, n } = hit;
+    const no = `${n}番 `;
     return `<button type="button" class="btn sn-${dir}" data-go="${esc(s.id)}">${dir === 'prev' ? icon('back') : ''}<span class="sn-t"><span>${lbl}</span><span class="sub">${no}「${esc(s.data.title)}」</span></span>${dir === 'next' ? icon('next') : ''}</button>`;
   };
-  return `<nav class="song-nav" aria-label="前後の曲">${b(prev, 'prev')}${b(next, 'next')}</nav>`;
+  return `<nav class="song-nav" aria-label="前後の未作成の曲">${b(prev, 'prev')}${b(next, 'next')}</nav>`;
 }
 
 function viewSongForm(v, id, presetP, restore) {
@@ -1524,7 +1535,9 @@ function viewProducerForm(v, id, restore) {
   const evs = d.events?.length ? d.events : [{ kind: 'debut' }, { kind: 'last' }];
   const ssOpts = [...new Set([...preset('songStatus'), ...(d.songStatus || [])])];
   const siteLink = p && D.siteUrl ? `<div class="actions site-link"><a class="btn btn-sm" href="${esc(D.siteUrl)}/p/${encodeURIComponent(p.id)}/" target="_blank" rel="noopener">${icon('external', 16)}サイトでこのページを見る</a><span class="hint">まだ公開していない変更は、サイトには出ていません。</span></div>` : '';
-  const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)).sort(songOrder) : [];
+  const songs = p ? D.songs.filter((s) => s.data.producers?.includes(p.id)).sort(postedOrder) : [];
+  // 投稿日順の番号（このボカロPが1人目の曲だけ。番号の候補と同じ数え方）
+  const posNo = new Map(p ? postedList(p.id).map((s, i) => [s.id, i + 1]) : []);
   v.innerHTML = `
     <div class="page-head"><div><a href="#producers" class="linkish">${icon('back')}ボカロPの一覧</a><h1>${p ? esc(p.data.name) : 'ボカロPを追加'}</h1></div>${siteLink}</div>
     ${draft ? draftBanner(draft) : ''}
@@ -1589,8 +1602,8 @@ function viewProducerForm(v, id, restore) {
     <section class="fs" style="margin-top:64px">
       <h2 class="title-l" style="border-bottom:1px solid var(--rule);padding-bottom:8px">このボカロPの曲（${songs.length}曲）</h2>
       <div id="stub-errors" hidden></div>
-      ${songs.length ? `<table class="list"><thead><tr><th>No.</th><th>曲名</th><th>発掘状況</th><th>ページ</th><th></th></tr></thead><tbody>
-        ${songs.map((s) => `<tr><td class="mono">${s.data.page && s.data.no ? esc(s.data.no) : '—'}</td><td class="t">${esc(s.data.title)}${s.data.posted ? `<span class="sub mono">${esc(fmtDate(s.data.posted))}</span>` : ''}</td><td>${digLabel(s.data.status)}</td><td>${pageLabel(s)}</td><td><a href="#song/${encodeURIComponent(s.id)}">${s.data.page ? '編集' : '詳しく編集'}</a></td></tr>`).join('')}
+      ${songs.length ? `<p class="hint" style="margin:0 0 8px">投稿日の古い順です。左の番号は、ページを公開するときの番号の候補になります。</p><table class="list"><thead><tr><th>番号</th><th>曲名</th><th>発掘状況</th><th>ページ</th><th></th></tr></thead><tbody>
+        ${songs.map((s) => `<tr><td class="mono">${posNo.get(s.id) ?? '—'}</td><td class="t">${esc(s.data.title)}<span class="sub mono">${s.data.posted ? esc(fmtDate(s.data.posted)) : '投稿日不明'}</span></td><td>${digLabel(s.data.status)}</td><td>${pageLabel(s)}${s.data.page && s.data.no ? ` <span class="mono" style="font-size:14px;color:var(--mute)">No.${esc(s.data.no)}</span>` : ''}</td><td><a href="#song/${encodeURIComponent(s.id)}">${s.data.page ? '編集' : '詳しく編集'}</a></td></tr>`).join('')}
       </tbody></table>` : '<p class="empty">まだ曲がありません。</p>'}
       <form id="stubs" class="field" style="margin-top:24px" novalidate>
         <span class="label">曲名をまとめて追加</span>
