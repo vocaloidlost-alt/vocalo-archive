@@ -1,7 +1,7 @@
 ---
 title: "サクリファイス"
 page: true
-no: "007"
+no: "006"
 reading: "さくりふぁいす"
 romaji: "Sakurifaisu"
 producers:
@@ -34,10 +34,12 @@ altTitles:
 credits:
   - role: "作詞・作曲"
     name: "マカラファP"
-image: "/images/songs/makarafa-p-007.jpeg"
+image: "/images/songs/makarafa-p-006.jpeg"
 imageRatio: "4:3"
 vocadb: 471297
+order: 6
 addedAt: "2026-12-20"
+publishedAt: "2026-12-21"
 lyrics: |-
   闇の中蠢くのは
   踏み躙られた　哀れな子供たち
@@ -76,8 +78,6 @@ lyrics: |-
 
   他に縋るものなくても
   譲り合うこと全て　輝いてる
-publishedAt: "2026-12-21"
-order: 6
 ---
 
 
