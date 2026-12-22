@@ -35,6 +35,7 @@ imageRatio: "4:3"
 vocadb: 472609
 order: 29
 addedAt: "2026-12-20"
+publishedAt: "2026-12-22"
 lyrics: |-
   シャランラ
 
@@ -90,7 +91,6 @@ lyrics: |-
   シャランラ
 
   シャランラ
-publishedAt: "2026-12-22"
 ---
 
 
