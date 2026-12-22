@@ -223,6 +223,14 @@ function uniqueId(base, taken, own) {
 }
 
 // ---------- URL から投稿先と動画IDを判別 ----------
+// Wayback Machine のURL（web.archive.org/web/日時/元のURL。日時が「*」のものも）なら、後ろの元のURLだけにする
+function unwrapWayback(u) {
+  const m = String(u ?? '').trim().match(/^(?:https?:\/\/)?(?:www\.)?web\.archive\.org\/web\/[^/]*\/(.+)$/i);
+  if (!m) return u;
+  let inner = m[1].replace(/^(https?):\/+/i, '$1://');
+  if (!/^https?:\/\//i.test(inner)) inner = `https://${inner}`;
+  return inner;
+}
 function detectUrl(u) {
   let url;
   try { url = new URL(u.trim()); } catch { return null; }
@@ -230,7 +238,8 @@ function detectUrl(u) {
   if (/(^|\.)nicovideo\.jp$/.test(h) || h === 'nico.ms') return { host: 'ニコニコ動画', id: url.pathname.match(/((?:sm|nm|so)\d+)/)?.[1] };
   if (h === 'youtube.com' || h === 'music.youtube.com') return { host: 'YouTube', id: url.searchParams.get('v') || url.pathname.match(/\/(?:shorts|live|embed)\/([\w-]{6,})/)?.[1] };
   if (h === 'youtu.be') return { host: 'YouTube', id: url.pathname.slice(1) || undefined };
-  if (h === 'piapro.jp') return { host: 'piapro', id: url.pathname.match(/\/t\/([\w-]+)/)?.[1] };
+  if (h === 'piapro.jp') return { host: 'piapro', id: url.pathname.match(/\/(?:t|content)\/([\w-]+)/)?.[1] };
+  if (h === 'pixiv.net') return { host: 'pixiv', id: url.pathname.match(/\/artworks\/(\d+)/)?.[1] || url.searchParams.get('illust_id') || undefined };
   if (h === 'soundcloud.com') return { host: 'SoundCloud' };
   if (h.endsWith('bilibili.com')) return { host: 'bilibili', id: url.pathname.match(/(BV\w+|av\d+)/)?.[1] };
   if (h === 'x.com' || h === 'twitter.com') return { host: 'X' };
@@ -907,6 +916,8 @@ function viewSongForm(v, id, presetP, restore) {
       const row = e.target.closest('[data-post]');
       const host = $('[name="post-host"]', row), pid = $('[name="post-id"]', row), purl = $('[name="post-url"]', row);
       if (n === 'post-url') {
+        const un = unwrapWayback(purl.value);
+        if (un !== purl.value) { purl.value = un; toast('Wayback Machine のURLだったので、元のURLだけにしました'); }
         const r = detectUrl(purl.value);
         if (r?.host && (!host.value || host.dataset.auto)) { host.value = r.host; host.dataset.auto = '1'; }
         if (r?.id && (!pid.value || pid.dataset.auto)) { pid.value = r.id; pid.dataset.auto = '1'; }
