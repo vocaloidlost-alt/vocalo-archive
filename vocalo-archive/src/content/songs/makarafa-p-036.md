@@ -1,7 +1,7 @@
 ---
 title: "幻想的ORIGIN's"
 page: true
-no: "039"
+no: "036"
 reading: "げんそうてきおりじんず"
 romaji: "Gensouteki ORIGIN's"
 producers:
@@ -26,7 +26,7 @@ altTitles:
 credits:
   - role: "作詞・作曲"
     name: "マカラファP"
-image: "/images/songs/makarafa-p-039.jpeg"
+image: "/images/songs/makarafa-p-036.jpeg"
 imageRatio: "4:3"
 vocadb: 471622
 order: 36
