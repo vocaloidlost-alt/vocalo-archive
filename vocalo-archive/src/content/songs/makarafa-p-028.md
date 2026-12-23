@@ -1,6 +1,7 @@
 ---
 title: "○と△の集団"
-page: false
+page: true
+no: "028"
 reading: "○と△のしゅうだん"
 romaji: "○ to △ no Shuudan"
 producers:
@@ -33,7 +34,7 @@ altTitles:
 credits:
   - role: "作詞・作曲"
     name: "マカラファP"
-image: "/images/songs/makarafa-p-draft-28.jpeg"
+image: "/images/songs/makarafa-p-028.jpeg"
 imageRatio: "4:3"
 vocadb: 471620
 order: 28
@@ -90,6 +91,7 @@ lyrics: |-
   召しませ　御覧遊ばせ
   韻を踏む事に陰湿な言掛かりは
   御止めくださいね？
+publishedAt: "2026-12-23"
 ---
 
 
