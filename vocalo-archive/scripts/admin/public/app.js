@@ -1463,7 +1463,7 @@ function vocadbImport(p) {
   const matched = () => {
     const mineP = D.songs.filter((s) => s.data.producers?.[0] === p.id);
     const seen = new Set();
-    return list.map((x) => mineP.find((s) => Number(s.data.vocadb) === x.vocadb) || mineP.find((s) => [s.data.title, ...(s.data.altTitles || [])].some((t) => looseKey(t) === looseKey(x.title))))
+    return list.map((x) => mineP.find((s) => Number(s.data.vocadb) === x.vocadb) || mineP.find((s) => [s.data.title, ...(s.data.altTitles || [])].some((t) => [x.title, ...(x.names || [])].some((v) => looseKey(t) === looseKey(v)))))
       .filter((s) => s && !seen.has(s.id) && seen.add(s.id));
   };
   $('#vdbp-load').addEventListener('click', async () => {
@@ -1473,7 +1473,7 @@ function vocadbImport(p) {
     try {
       const r = await api('GET', `/api/vocadb-artist?url=${encodeURIComponent($('#vdbp-url').value)}`);
       const names = known(), ids = knownIds();
-      list = r.songs.map((x) => ({ ...x, done: names.has(looseKey(x.title)) || ids.has(x.vocadb), ck: true }));
+      list = r.songs.map((x) => ({ ...x, done: [x.title, ...(x.names || [])].some((v) => names.has(looseKey(v))) || ids.has(x.vocadb), ck: true }));
       res.dataset.artist = r.artist;
       draw();
     } catch (err) { res.innerHTML = errorBox(err.errors || ['読み込めませんでした'], '読み込めませんでした'); }
