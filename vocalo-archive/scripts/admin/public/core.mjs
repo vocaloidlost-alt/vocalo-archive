@@ -516,12 +516,13 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
   };
   const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
   async function vocadbGet(id, fields) {
-    const r = await fetchFn(`${vocadbApi}/api/songs/${id}?fields=${fields}&lang=Japanese`, { headers: { accept: 'application/json' } });
+    const r = await fetchFn(`${vocadbApi}/api/songs/${id}?fields=${fields}&lang=Default`, { headers: { accept: 'application/json' } });
     if (r.status === 404) throw Object.assign(new Error('notfound'), { status: 404 });
     if (!r.ok) throw new Error(`VocaDB ${r.status}`);
     return r.json();
   }
-  const artistName = (a) => a.artist?.name || a.name || '';
+  // 名前は VocaDB に登録されている元の表記（KAITO・syudou など）のまま。日本語の別名（カイト等）には変えない
+  const artistName = (a) => a.artist?.defaultName || a.artist?.name || a.name || '';
   // ---- VocaDB のボカロPの曲一覧（ボカロPの画面の「VocaDB から曲を取り込む」用） ----
   async function vocadbArtistSongs(rawUrl) {
     const raw = String(rawUrl || '').trim();
@@ -541,22 +542,24 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
       return r.json();
     };
     try {
-      const artist = await get(`/api/artists/${id}?lang=Japanese`);
+      const artist = await get(`/api/artists/${id}?lang=Default`);
       const songs = [];
       for (let start = 0; start < 3000; start += 100) {
-        const page = await get(`/api/songs?artistId[]=${id}&artistParticipationStatus=OnlyMainAlbums&maxResults=100&start=${start}&getTotalCount=true&sort=PublishDate&fields=PVs,Names&lang=Japanese`);
+        const page = await get(`/api/songs?artistId[]=${id}&artistParticipationStatus=OnlyMainAlbums&maxResults=100&start=${start}&getTotalCount=true&sort=PublishDate&fields=PVs,Names&lang=Default`);
         for (const s of page.items || []) {
           const jp = (s.names || []).find((n) => n.language === 'Japanese')?.value;
           const pvs = (s.pvs || []).filter((p) => p.pvType === 'Original');
           songs.push({
-            vocadb: s.id, title: jp || s.name || s.defaultName || '', type: s.songType || '', posted: String(s.publishDate || '').slice(0, 10),
+            vocadb: s.id, title: s.defaultName || s.name || jp || '', type: s.songType || '', posted: String(s.publishDate || '').slice(0, 10),
             maybeDeleted: pvs.length > 0 && pvs.every((p) => p.disabled),
+            // 登録済みかを調べるための、ほかの表記（日本語名・ローマ字など）
+            names: [...new Set((s.names || []).map((n) => n.value).filter(Boolean))],
           });
         }
         if (start + 100 >= (page.totalCount ?? 0) || !(page.items || []).length) break;
       }
       songs.sort((a, b) => (a.posted || '9999').localeCompare(b.posted || '9999'));
-      return { status: 200, artist: artist.name || '', songs: songs.filter((s) => s.title) };
+      return { status: 200, artist: artist.defaultName || artist.name || '', songs: songs.filter((s) => s.title) };
     } catch (err) {
       if (err.status === 404) return { status: 404, errors: [`VocaDB にボカロP ${id} が見つかりません`] };
       return { status: 502, errors: ['VocaDB に接続できませんでした。インターネットにつながっているか確認してください'] };
@@ -598,15 +601,16 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     }
     const out = {
       vocadb: id,
-      title: jp || s.defaultName || s.name || '',
-      romaji: romaji && romaji !== (jp || s.defaultName) ? romaji : '',
+      // 曲名も元の表記のまま（英語やローマ字の曲名を日本語の別名に変えない）
+      title: s.defaultName || s.name || jp || '',
+      romaji: romaji && romaji !== (s.defaultName || s.name || jp) ? romaji : '',
       producers, vocals,
       posted: day(pv?.publishDate) || day(s.publishDate),
       // VocaDB でオリジナルとされている動画すべて（古い順）
       posts: pvs.map((p) => ({ host: PV_HOSTS[p.service] || p.service, id: p.pvId || '', url: p.url || '', state: p.disabled ? '削除済み' : '閲覧可能' })),
       credits,
       // 別表記：曲名・ローマ字表記以外の名前（英語名など）
-      altTitles: [...new Set(names.map((n) => n.value).filter((x) => x && x !== (jp || s.defaultName || s.name) && x !== romaji))],
+      altTitles: [...new Set(names.map((n) => n.value).filter((x) => x && x !== (s.defaultName || s.name || jp) && x !== romaji))],
       songType: s.songType || '',
       // 動画時間：VocaDB の曲の長さ。なければ最初に投稿された動画の長さ
       duration: secToDuration(s.lengthSeconds) || secToDuration(pv?.length),
@@ -617,7 +621,7 @@ export function createCore({ YAML, constantsSrc, store, fetchFn = globalThis.fet
     if (s.originalVersionId) {
       try {
         const o = await vocadbGet(s.originalVersionId, 'Artists');
-        out.original = { vocadb: s.originalVersionId, title: o.name || o.defaultName || '', author: (o.artists || []).filter((a) => has(a, 'Producer')).map(artistName).join('、') };
+        out.original = { vocadb: s.originalVersionId, title: o.defaultName || o.name || '', author: (o.artists || []).filter((a) => has(a, 'Producer')).map(artistName).join('、') };
       } catch { out.original = { vocadb: s.originalVersionId, title: '', author: '' }; }
     }
     return { status: 200, song: out };
