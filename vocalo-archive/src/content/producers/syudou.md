@@ -85,22 +85,9 @@ events:
     text: "Adoに「うっせぇわ」を楽曲提供"
   - date: "2021"
     text: "シンガーソングライターとしてデビュー"
+songStatus:
+  - "一部の楽曲が削除・非公開になっている"
 profile: 2
 ---
 
-**アカウント状況**
 
-- Bilibili：現存
-- Instagram：現存
-- KarenT：現存
-- ニコニコ動画：現存
-- Note：現存
-- piapro：現存
-- Spotify：現存
-- TikTok：現存
-- X：現存
-- YouTube ：現存
-
-**楽曲状況**
-
-活動初期に投稿されていた複数の楽曲が削除済み。
